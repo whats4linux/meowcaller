@@ -42,6 +42,8 @@ type engine struct {
 	// waitingRoomHeartbeatInterval, when set, replaces the package constant of the
 	// same name; tests use it to run the heartbeat fast.
 	waitingRoomHeartbeatInterval time.Duration
+	// silenceTick, when set, replaces the second between two looks of watchSilence.
+	silenceTick time.Duration
 	// staleOffers are call-ids whose <offer> the server replayed from the offline
 	// queue too late to ring (see offerQueuedTooLong).
 	staleOffers map[string]struct{}
@@ -138,6 +140,7 @@ type engineCall struct {
 	// The initial <mute_v2> waits for both.
 	peerPreaccepted bool
 	mediaFlowing    bool
+	peerMuted       bool // the peer's last <mute_v2>
 
 	// The newest transaction whose group rekey request this device has claimed
 	// to answer.
@@ -1350,9 +1353,14 @@ func (e *engine) onCallRaw(callNode *waBinary.Node) bool {
 		muteState := mv.String("mute-state")
 		muted := muteState == "1"
 		// whatsmeow surfaces no mute event, so the peer's mute state is read here.
-		if m := e.lookup(callID); m != nil && m.call != nil {
-			if fn := m.call.onMuteStateFn(); fn != nil {
-				fn(muted)
+		if m := e.lookup(callID); m != nil {
+			e.mu.Lock()
+			m.peerMuted = muted
+			e.mu.Unlock()
+			if m.call != nil {
+				if fn := m.call.onMuteStateFn(); fn != nil {
+					fn(muted)
+				}
 			}
 		}
 		e.c.log.Debug().

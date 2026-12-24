@@ -7,6 +7,18 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/dead-call — `implemented`
+
+- An answered 1:1 call that receives nothing for 35 s now ends as `media_lost`, and
+  the peer gets a `<terminate>`. Packets that vanish raise no error, so such a call
+  stayed active until somebody hung up. Two silences count: not a byte from the relay,
+  which acknowledges the audio we send, and no RTP or RTCP from the peer while the
+  relay connection works.
+- Hanging up closes the relay connection even when no packet arrives to wake the
+  receive loop. Before, the socket and the call key stayed until the app quit.
+- A muted peer may stay silent, as no capture shows what a muted phone sends. Nor
+  does one show a phone that put the call on hold. Group calls are not watched.
+
 ### relay/backoff — `implemented`
 
 - After a network dropout the media connection sends again within 3 s. SCTP's

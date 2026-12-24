@@ -33,7 +33,8 @@ type AudioSource interface {
 // one with Call.Receive; built-ins record to a WAV file or forward to a callback. A
 // CGO Speaker() sink lives in the meowcaller/audio/malgo subpackage.
 type AudioSink interface {
-	// WriteFrame consumes one decoded mono frame from the peer.
+	// WriteFrame consumes one decoded mono frame from the peer. It runs in the receive
+	// loop and must not block: a call that receives nothing for a while is ended.
 	WriteFrame(frame []float32) error
 	// Close flushes and releases the sink. Safe to call more than once.
 	Close() error

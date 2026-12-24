@@ -317,6 +317,9 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 	}
 	ch := newRelayLink(relayCh, getMediaRelayEndpoint(rd, inbound))
 	defer ch.Close()
+	// Ending the call only cancels ctx. A receive loop that no packet wakes would keep
+	// the connection and the call key.
+	defer context.AfterFunc(ctx, func() { _ = ch.Close() })()
 	relayNudge := make(chan struct{}, 1)
 	e.mu.Lock()
 	if m := e.calls[callID]; m != nil {
@@ -551,8 +554,9 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 	})
 
 	// relayRx counts packets received from the relay, so the silence watchdog can warn if
-	// the relay never answers our allocate.
-	var relayRx atomic.Uint64
+	// the relay never answers our allocate. peerRx counts those that carry the peer's media.
+	var relayRx, peerRx atomic.Uint64
+	go e.watchSilence(ctx, callID, &peerRx, ch)
 
 	// Inbound calls are torn down by the caller within ~400ms if the relay bind never
 	// comes alive; check at 400ms and 900ms and say so explicitly.
@@ -958,6 +962,9 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 		}
 		packetKind := relay.ClassifyRelayPacket(pkt)
 		isRTP := packetKind == relay.RelayPacketRtp
+		if isRTP || packetKind == relay.RelayPacketRtcp {
+			peerRx.Add(1)
+		}
 		e.c.diag.Emit("relay", map[string]any{
 			"event": "packet_in", "bytes": n, "is_rtp": isRTP,
 			"group_wrapped": groupWrapped, "group_header_bytes": n - len(pkt),

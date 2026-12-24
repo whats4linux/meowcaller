@@ -119,6 +119,13 @@ func (c *RelayMediaChannel) BufferedAmount() uint64 {
 	return c.dc.BufferedAmount()
 }
 
+// BytesReceived counts every byte the relay sent on this connection, SCTP's own
+// acknowledgements included, so it grows while the relay is reachable even if no
+// media arrives.
+func (c *RelayMediaChannel) BytesReceived() uint64 {
+	return c.assoc.BytesReceived()
+}
+
 // Recv reads one DataChannel message into buf, returning its length.
 func (c *RelayMediaChannel) Recv(buf []byte) (int, error) {
 	// NOT VALIDATED: no vector exists for the live transport; exercised only against a real relay.

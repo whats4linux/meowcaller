@@ -198,6 +198,7 @@ type relayChannel interface {
 	Send(packet []byte) (int, error)
 	Recv(buf []byte) (int, error)
 	BufferedAmount() uint64
+	BytesReceived() uint64
 	Close() error
 }
 
@@ -257,6 +258,11 @@ func (l *relayLink) Recv(buf []byte) (int, error) {
 func (l *relayLink) BufferedAmount() uint64 {
 	ch, _ := l.current()
 	return ch.BufferedAmount()
+}
+
+func (l *relayLink) BytesReceived() uint64 {
+	ch, _ := l.current()
+	return ch.BytesReceived()
 }
 
 // Endpoint is the relay endpoint the current channel is connected to.

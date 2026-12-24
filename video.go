@@ -20,7 +20,8 @@ import (
 // Call.ReceiveVideo; the built-in AnnexBRecorder records to a raw .h264 file, or use
 // VideoSinkFunc to forward to a callback. Without a sink the peer's video is discarded.
 type VideoSink interface {
-	// WriteVideo consumes one Annex-B H.264 access unit from the peer.
+	// WriteVideo consumes one Annex-B H.264 access unit from the peer. Like
+	// AudioSink.WriteFrame it must not block.
 	WriteVideo(accessUnit []byte) error
 	// Close flushes and releases the sink. Safe to call more than once.
 	Close() error

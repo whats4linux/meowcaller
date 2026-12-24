@@ -160,6 +160,7 @@ func (c *fakeRelayChannel) Recv(buf []byte) (int, error) {
 }
 
 func (c *fakeRelayChannel) BufferedAmount() uint64 { return 0 }
+func (c *fakeRelayChannel) BytesReceived() uint64  { return 0 }
 
 func (c *fakeRelayChannel) Close() error {
 	c.once.Do(func() { close(c.closed) })
