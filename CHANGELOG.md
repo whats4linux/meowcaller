@@ -7,6 +7,21 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### build/whatsmeow — `implemented`
+
+- The library, the examples and the e2e module build on upstream
+  `go.mau.fi/whatsmeow` (`3fe87b230cba`) again instead of the
+  `github.com/polymorfa/hypermeow` fork, so an app with a stock whatsmeow client
+  can pass it to `NewClient`. In the library only import paths change. Go 1.26 is
+  now the minimum, as whatsmeow requires it.
+- `examples/cli`, `examples/web` and `audio/malgo` build again: their `go.mod`
+  files did not follow the earlier switch to the fork.
+- The e2e harness no longer needs the fork's `SocketConfig`. It redirects the
+  client's websocket to Barback through whatsmeow's HTTP client setters and
+  trusts Barback's root key through `WACertPubKey`.
+  `TestRedirectSocketReachesLocalServer` covers the redirect; the call tests
+  still need `BARBACK_BIN` and have not been run on this change.
+
 ### signaling/group — `implemented`
 
 - `BuildActiveGroupAccept` takes a `video` flag, and answering a video group

@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/polymorfa/hypermeow"
-	"github.com/polymorfa/hypermeow/store/sqlstore"
-	"github.com/polymorfa/hypermeow/types/events"
-	waLog "github.com/polymorfa/hypermeow/util/log"
 	"github.com/purpshell/meowcaller"
 	"github.com/rs/zerolog"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/store/sqlstore"
+	"go.mau.fi/whatsmeow/types/events"
+	waLog "go.mau.fi/whatsmeow/util/log"
 	_ "modernc.org/sqlite"
 )
 
@@ -31,7 +31,6 @@ import (
 type barbackServer struct {
 	port      int
 	relayPort int
-	rootKey   [32]byte
 	logs      *lockedBuffer
 }
 
@@ -74,7 +73,7 @@ func freePort(t *testing.T, network string) int {
 }
 
 // startBarback runs the binary named by BARBACK_BIN and waits until it prints its
-// Noise root key. The test is skipped when BARBACK_BIN is not set.
+// Noise root key, which whatsmeow then trusts. The test is skipped when BARBACK_BIN is not set.
 func startBarback(t *testing.T) *barbackServer {
 	t.Helper()
 	bin := os.Getenv("BARBACK_BIN")
@@ -126,7 +125,11 @@ func startBarback(t *testing.T) *barbackServer {
 		if len(raw) == 33 {
 			raw = raw[1:]
 		}
-		copy(s.rootKey[:], raw)
+		if len(raw) != len(whatsmeow.WACertPubKey) {
+			t.Fatalf("root key is %d bytes, want %d", len(raw), len(whatsmeow.WACertPubKey))
+		}
+		// Package-wide in whatsmeow, so these tests must not run in parallel.
+		copy(whatsmeow.WACertPubKey[:], raw)
 	case <-time.After(30 * time.Second):
 		t.Fatalf("barback did not print its root key:\n%s", s.logs.String())
 	}
@@ -152,7 +155,7 @@ func envOr(k, def string) string {
 	return def
 }
 
-// peer is one paired hypermeow client with a meowcaller client on top.
+// peer is one paired whatsmeow client with a meowcaller client on top.
 type peer struct {
 	name string
 	wa   *whatsmeow.Client
@@ -173,12 +176,7 @@ func (s *barbackServer) pairPeer(t *testing.T, name string, opts ...meowcaller.O
 	}
 	device := container.NewDevice()
 	cli := whatsmeow.NewClient(device, waLog.Noop)
-	authority := s.rootKey
-	cli.SocketConfig = &whatsmeow.SocketConfig{
-		URL:                       fmt.Sprintf("ws://127.0.0.1:%d/ws/chat", s.port),
-		Origin:                    "https://web.whatsapp.com",
-		NoiseCertificateAuthority: &authority,
-	}
+	redirectSocket(cli, fmt.Sprintf("127.0.0.1:%d", s.port))
 	var logger zerolog.Logger
 	if os.Getenv("MEOWCALLER_E2E_LOG") != "" {
 		logger = zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr}).With().Str("peer", name).Timestamp().Logger().Level(zerolog.DebugLevel)
