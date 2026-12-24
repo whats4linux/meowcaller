@@ -7,6 +7,14 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/answer — `implemented`
+
+- An incoming call, 1:1 or group, no longer starts its media before `Answer` has
+  sent the `<accept>`. A relay that arrived while the call still rang started it,
+  and since a media failure ends the call, an unreachable relay sent the caller a
+  `<terminate>` for a call nobody had answered. An early relay is kept and used
+  once the call is answered. Outgoing calls still connect while the peer rings.
+
 ### build/whatsmeow — `implemented`
 
 - The library, the examples and the e2e module build on upstream

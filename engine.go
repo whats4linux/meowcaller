@@ -124,6 +124,7 @@ type engineCall struct {
 	groupRawEpoch     []byte
 	groupEpochTxID    uint32
 	hasGroupEpoch     bool
+	answered          bool // an incoming call's <accept> went out; its media waits for this
 	started           bool
 	cancel            context.CancelFunc // tears down this call's media goroutine
 	waitingRoomCancel context.CancelFunc
@@ -776,15 +777,30 @@ func (e *engine) answer(c *Call) error {
 			return fmt.Errorf("meowcaller: send group accept: %w", err)
 		}
 		c.setPhase(CallPhaseConnecting)
-		e.maybeStartMedia(c.id)
+		e.startAnsweredMedia(c.id, m)
 		return nil
 	}
 	if err := e.sendAccept(c.id); err != nil {
 		return err
 	}
 	c.setPhase(CallPhaseConnecting)
-	e.maybeStartMedia(c.id)
+	e.startAnsweredMedia(c.id, m)
 	return nil
+}
+
+// startAnsweredMedia lets an incoming call's media start, now or once its key and relay
+// have arrived. owner is the call that was answered: it may have ended meanwhile, and the
+// same call ID may ring again.
+func (e *engine) startAnsweredMedia(callID string, owner *engineCall) {
+	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/f09ab9d1f29afc8d03e9457d5d195ebcb17e5b79/src/voip/facade.rs#L322-L471
+	e.mu.Lock()
+	if e.calls[callID] != owner {
+		e.mu.Unlock()
+		return
+	}
+	owner.answered = true
+	e.mu.Unlock()
+	e.maybeStartMedia(callID)
 }
 
 // sendAccept sends the callee <accept> for a 1:1 call, in the WA-Web format (metadata +
