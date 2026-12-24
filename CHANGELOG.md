@@ -7,6 +7,12 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### mlow/cc-tables — `KAT-verified`
+
+- `LoadCcTables` builds its tables under a `sync.Once` like the other tables. A
+  call's encoder and decoder load them from two goroutines, and both could build
+  and store a set of their own.
+
 ### engine/answer — `implemented`
 
 - An incoming call, 1:1 or group, no longer starts its media before `Answer` has
