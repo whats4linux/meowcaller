@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### relay/backoff — `implemented`
+
+- After a network dropout the media connection sends again within 3 s. SCTP's
+  backoff doubled up to 60 s, so 8 s without a network cost 15 s of sound.
+
 ### mlow/cc-tables — `KAT-verified`
 
 - `LoadCcTables` builds its tables under a `sync.Once` like the other tables. A

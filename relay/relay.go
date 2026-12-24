@@ -132,6 +132,11 @@ func (c *RelayMediaChannel) Recv(buf []byte) (int, error) {
 	return n, nil
 }
 
+// maxSendBackoffMs caps how long SCTP waits before it sends again after losses. Its
+// default backoff doubles up to 60 s, so after a network dropout the media stayed
+// away for as long again as the dropout had lasted.
+const maxSendBackoffMs = 3000
+
 // ConnectRelayMedia connects the full media stack (UDP→DTLS→SCTP→DataChannel) to one
 // relay endpoint. Self-signed cert; server-cert verification skipped (media auth is
 // HBH SRTP, not DTLS). No vector — validated only against a live relay.
@@ -176,7 +181,7 @@ func ConnectRelayMedia(relayAddr *net.UDPAddr, opts ...Option) (*RelayMediaChann
 	lg.Debug().Msg("relay dtls handshake complete")
 
 	// 3. SCTP association over the DTLS conn.
-	assoc, err := sctp.ClientWithOptions(sctp.WithNetConn(dtlsConn), sctp.WithName("wa-voip"))
+	assoc, err := sctp.ClientWithOptions(sctp.WithNetConn(dtlsConn), sctp.WithName("wa-voip"), sctp.WithRTOMax(maxSendBackoffMs))
 	if err != nil {
 		return fail(fmt.Errorf("sctp client: %w", err))
 	}
