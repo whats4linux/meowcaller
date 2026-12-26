@@ -7,6 +7,13 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### media/group_receive — `implemented`
+
+- Audio of a group call that arrives wrapped in RED (payload type 121, which phones
+  send in calls of three or more) is unwrapped before it is decoded. The decoder got
+  the RED header as if it were sound, so nobody was heard. Only the current frame is
+  used; the redundant ones are not yet used to fill gaps.
+
 ### engine/dead-call — `implemented`
 
 - An answered 1:1 call that receives nothing for 35 s now ends as `media_lost`, and
