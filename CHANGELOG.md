@@ -7,6 +7,12 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/group-control — `implemented`
+
+- Answering, declining and hanging up read where the call's stanzas go under the lock,
+  all at once. A group update that arrived at that moment could change it halfway
+  through, and answering then failed or named the wrong creator.
+
 ### media/group_receive — `implemented`
 
 - Audio of a group call that arrives wrapped in RED (payload type 121, which phones

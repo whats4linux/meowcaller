@@ -278,6 +278,17 @@ func (e *engine) lookup(callID string) *engineCall {
 	return e.calls[callID]
 }
 
+// route returns the per-call state for callID, or nil, with where its stanzas go and who
+// created it. A group update may change both at any time.
+func (e *engine) route(callID string) (m *engineCall, to, creator types.JID) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if m = e.calls[callID]; m != nil {
+		to, creator = m.from, m.creator
+	}
+	return m, to, creator
+}
+
 func (e *engine) callIsVideo(callID string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -766,13 +777,17 @@ func (e *engine) sendPreaccept(callID string, to, creator types.JID, video bool)
 // <preaccept> was already sent eagerly when the offer arrived, so Answer only commits to
 // the call. Media comes up once callKey+relay are both known.
 func (e *engine) answer(c *Call) error {
-	m := e.lookup(c.id)
+	e.mu.Lock()
+	m := e.calls[c.id]
 	if m == nil {
+		e.mu.Unlock()
 		return fmt.Errorf("meowcaller: unknown call %s", c.id)
 	}
-	if m.group {
+	creator, group, video := m.creator, m.group, m.localVideo || m.remoteVideo
+	e.mu.Unlock()
+	if group {
 		// Source of truth: https://github.com/purpshell/meowcaller/blob/676ebee3eca513b5348fab36cae5c560cc791238/datasheets/voip-group-invite-accept.md#L26-L45
-		accept, err := signaling.BuildActiveGroupAccept(c.id, m.creator, e.nextCallNodeID(), m.localVideo || m.remoteVideo)
+		accept, err := signaling.BuildActiveGroupAccept(c.id, creator, e.nextCallNodeID(), video)
 		if err != nil {
 			return err
 		}
@@ -835,10 +850,9 @@ func (e *engine) sendAccept(callID string) error {
 
 // reject declines an inbound call.
 func (e *engine) reject(c *Call) error {
-	m := e.lookup(c.id)
-	to, creator := c.peer, c.peer
-	if m != nil {
-		to, creator = m.from, m.creator
+	m, to, creator := e.route(c.id)
+	if m == nil {
+		to, creator = c.peer, c.peer
 	}
 	rej := signaling.BuildReject(c.id, to, creator)
 	rej.Attrs["id"] = e.nextCallNodeID()
@@ -851,10 +865,9 @@ func (e *engine) reject(c *Call) error {
 
 // hangup ends a call (either direction) and tears down its media.
 func (e *engine) hangup(c *Call) error {
-	m := e.lookup(c.id)
-	to, creator := c.peer, c.peer
-	if m != nil {
-		to, creator = m.from, m.creator
+	m, to, creator := e.route(c.id)
+	if m == nil {
+		to, creator = c.peer, c.peer
 	}
 	term := signaling.BuildTerminate(&signaling.TerminateParams{CallID: c.id, To: to, CallCreator: creator})
 	term.Attrs["id"] = e.nextCallNodeID()
