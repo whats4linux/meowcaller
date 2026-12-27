@@ -310,3 +310,56 @@ func TestGroupRelayEndpointTakesItsXTokenID(t *testing.T) {
 		t.Fatalf("token id = %d, want 2 from xtoken_id", endpoint.TokenID)
 	}
 }
+
+// The server's answer to an offer is only a part of what a group update says.
+func TestParseInitialGroupCallAckAsItComes(t *testing.T) {
+	creator, ana := types.NewJID("100", types.HiddenUserServer), types.NewJID("200", types.HiddenUserServer)
+	ack := func(info waBinary.Attrs, users ...waBinary.Node) *waBinary.Node {
+		attrs := waBinary.Attrs{"call-id": "CID", "call-creator": creator, "media": "audio"}
+		for k, v := range info {
+			attrs[k] = v
+		}
+		return &waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{"error": "207"}, Content: []waBinary.Node{{Tag: "group_info", Attrs: attrs, Content: users}}}
+	}
+	user := func(jid types.JID, attrs waBinary.Attrs) waBinary.Node {
+		attrs["jid"] = jid
+		return waBinary.Node{Tag: "user", Attrs: attrs}
+	}
+	got, ok, err := ParseInitialGroupCallAck(ack(nil, user(creator, waBinary.Attrs{}), user(ana, waBinary.Attrs{"error": "487"})))
+	if err != nil || !ok {
+		t.Fatalf("parse: ok %v, %v", ok, err)
+	}
+	if got.TransactionID != 0 || got.ConnectedLimit != 0 || len(got.Participants) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+	if p := got.Participants; p[0].State != "" || p[0].Error != 0 || p[1].Error != 487 {
+		t.Fatalf("participants %+v", p)
+	}
+	if got, _, err = ParseInitialGroupCallAck(ack(waBinary.Attrs{"transaction-id": "3", "connected-limit": "32"})); err != nil || got.TransactionID != 3 || got.ConnectedLimit != 32 {
+		t.Fatalf("what is there gets lost: %+v, %v", got, err)
+	}
+	for name, bad := range map[string]*waBinary.Node{
+		"transaction": ack(waBinary.Attrs{"transaction-id": "x"}),
+		"limit":       ack(waBinary.Attrs{"connected-limit": "-1"}),
+		"error":       ack(nil, user(ana, waBinary.Attrs{"error": "x"})),
+	} {
+		if _, _, err = ParseInitialGroupCallAck(bad); err == nil {
+			t.Errorf("a malformed %s passes", name)
+		}
+	}
+
+	// Nobody's state is needed in a group update, but both numbers are.
+	if got, err := ParseGroupUpdate(&waBinary.Node{Tag: "group_update", Attrs: waBinary.Attrs{"call-id": "CID", "call-creator": creator},
+		Content: []waBinary.Node{{Tag: "group_info", Attrs: waBinary.Attrs{"media": "audio", "transaction-id": "1", "connected-limit": "32"},
+			Content: []waBinary.Node{user(ana, waBinary.Attrs{})}}}}); err != nil || len(got.Participants) != 1 || got.Participants[0].State != "" {
+		t.Errorf("a group update without a state: %+v, %v", got, err)
+	}
+	for _, missing := range []string{"transaction-id", "connected-limit"} {
+		info := waBinary.Attrs{"media": "audio", "transaction-id": "1", "connected-limit": "32"}
+		delete(info, missing)
+		if _, err = ParseGroupUpdate(&waBinary.Node{Tag: "group_update", Attrs: waBinary.Attrs{"call-id": "CID", "call-creator": creator},
+			Content: []waBinary.Node{{Tag: "group_info", Attrs: info}}}); err == nil {
+			t.Errorf("a group update without %s passes", missing)
+		}
+	}
+}

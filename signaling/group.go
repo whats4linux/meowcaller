@@ -71,10 +71,12 @@ type GroupCallUpdate struct {
 
 // GroupCallParticipant is one user in a group-call roster.
 type GroupCallParticipant struct {
-	JID     types.JID
-	PN      types.JID
-	State   string
-	Type    string
+	JID   types.JID
+	PN    types.JID
+	State string
+	Type  string
+	// Error is why the server could not ask this user into the call, 0 if it could.
+	Error   uint32
 	Devices []GroupCallDevice
 }
 
@@ -312,7 +314,7 @@ func ParseGroupInviteSnapshot(offer *waBinary.Node) (*GroupCallUpdate, bool, err
 	if creator := groupAttrs.OptionalJIDOrEmpty("call-creator"); !creator.IsEmpty() && creator != update.CallCreator {
 		return nil, false, fmt.Errorf("signaling: group invite creator mismatch")
 	}
-	if err := parseGroupInfo(&groupInfo, update); err != nil {
+	if err := parseGroupInfo(&groupInfo, update, false); err != nil {
 		return nil, false, err
 	}
 	update.Joinable = attrs.OptionalString("joinable") == "1"
@@ -334,7 +336,7 @@ func ParseInitialGroupCallAck(node *waBinary.Node) (*GroupCallUpdate, bool, erro
 	if err := attrs.Error(); err != nil {
 		return nil, true, fmt.Errorf("signaling: parse initial group identity: %w", err)
 	}
-	if err := parseGroupInfo(&groupInfo, update); err != nil {
+	if err := parseGroupInfo(&groupInfo, update, true); err != nil {
 		return nil, true, err
 	}
 	if relay, ok := node.GetOptionalChildByTag("relay"); ok {
@@ -362,7 +364,7 @@ func ParseGroupUpdate(node *waBinary.Node) (*GroupCallUpdate, error) {
 	if !ok {
 		return nil, fmt.Errorf("signaling: parse group update: missing group_info")
 	}
-	if err := parseGroupInfo(&groupInfo, update); err != nil {
+	if err := parseGroupInfo(&groupInfo, update, false); err != nil {
 		return nil, err
 	}
 	if avUpgrade, ok := node.GetOptionalChildByTag("av_upgrade"); ok {
@@ -378,18 +380,28 @@ func ParseGroupUpdate(node *waBinary.Node) (*GroupCallUpdate, error) {
 	return update, nil
 }
 
-func parseGroupInfo(node *waBinary.Node, update *GroupCallUpdate) error {
+// parseGroupInfo reads a roster into update. In the answer to an offer (inAck) the
+// transaction and the limit may be missing: they come with the first group update.
+func parseGroupInfo(node *waBinary.Node, update *GroupCallUpdate, inAck bool) error {
 	// Source of truth: https://github.com/purpshell/meowcaller/blob/68f039c1d44407788d543f2a510afd550c25591c/datasheets/voip-group-update-ingest.md#L20-L78
 	attrs := node.AttrGetter()
 	update.GroupJID = attrs.OptionalJIDOrEmpty("group-jid")
 	update.Media = attrs.String("media")
 	update.Joinable = attrs.OptionalString("joinable") == "1"
 	update.RekeyRequested = attrs.OptionalString("rekey") == "1"
+	number := requiredUint32Attr
+	if inAck {
+		// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/5c78c7d9125a96c454a8060cf998a66edfaf90db/wacore/src/stanza/group_call.rs#L597-L612
+		number = func(attrs *waBinary.AttrUtility, key string) (uint32, error) {
+			value, _, err := optionalUint32Attr(attrs, key)
+			return value, err
+		}
+	}
 	var err error
-	if update.TransactionID, err = requiredUint32Attr(attrs, "transaction-id"); err != nil {
+	if update.TransactionID, err = number(attrs, "transaction-id"); err != nil {
 		return fmt.Errorf("signaling: parse group transaction ID: %w", err)
 	}
-	if update.ConnectedLimit, err = requiredUint32Attr(attrs, "connected-limit"); err != nil {
+	if update.ConnectedLimit, err = number(attrs, "connected-limit"); err != nil {
 		return fmt.Errorf("signaling: parse group connected limit: %w", err)
 	}
 	if err = attrs.Error(); err != nil {
@@ -413,9 +425,14 @@ func parseGroupParticipant(node *waBinary.Node) (GroupCallParticipant, error) {
 	attrs := node.AttrGetter()
 	participant := GroupCallParticipant{
 		JID: attrs.JID("jid"), PN: attrs.OptionalJIDOrEmpty("user_pn"),
-		State: attrs.String("state"), Type: attrs.OptionalString("type"),
+		State: attrs.OptionalString("state"), Type: attrs.OptionalString("type"),
 	}
-	if err := attrs.Error(); err != nil {
+	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/5c78c7d9125a96c454a8060cf998a66edfaf90db/wacore/src/stanza/group_call.rs#L637-L653
+	var err error
+	if participant.Error, _, err = optionalUint32Attr(attrs, "error"); err != nil {
+		return participant, fmt.Errorf("signaling: parse group participant: %w", err)
+	}
+	if err = attrs.Error(); err != nil {
 		return participant, fmt.Errorf("signaling: parse group participant: %w", err)
 	}
 	for _, child := range node.GetChildren() {

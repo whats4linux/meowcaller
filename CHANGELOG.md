@@ -7,6 +7,13 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### signaling/group — `implemented`
+
+- The roster in the answer to a group offer is read as it comes: without the transaction
+  and the limit, which only group updates have to carry, and without the state of each
+  user. Such an answer used to be dropped together with its relay, so the call stayed
+  silent. Why the server could not ask a user into the call is in `Error`.
+
 ### engine — `implemented`
 
 - A refused offer ends its call also when the server's error ack does not name the call:
