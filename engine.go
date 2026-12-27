@@ -111,6 +111,8 @@ type engineCall struct {
 	creator types.JID // call-creator JID (for accept/relaylatency)
 	from    types.JID // the <call> "from" — where stanzas are addressed
 
+	offerID string // stanza ID of our <offer>; an ack repeats it
+
 	direction         CallDirection
 	codec             AudioCodec   // audio codec for this call, selected from voip_settings (MLow default)
 	localVideo        bool         // this client is sending, or has requested to send, video
@@ -578,6 +580,7 @@ func (e *engine) placeCall(ctx context.Context, target string, opts CallOptions)
 	m.creator = self
 	m.from = peerLID
 	m.direction = CallDirectionOutgoing
+	m.offerID, _ = offer.Attrs["id"].(string)
 	m.rungDevices = append([]types.JID(nil), devices...)
 	m.localVideo = opts.Video
 	m.remoteVideo = opts.Video
@@ -1281,6 +1284,21 @@ func (e *engine) applyVoipSettingsCodec(m *engineCall, node *waBinary.Node, call
 		Msg("selected audio codec from voip_settings")
 }
 
+// callOfOffer is the ID of the call whose <offer> went out as stanza offerID, or "".
+func (e *engine) callOfOffer(offerID string) string {
+	if offerID == "" {
+		return ""
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for id, m := range e.calls {
+		if m.offerID == offerID {
+			return id
+		}
+	}
+	return ""
+}
+
 // onCallAck handles an <ack class="call"> node. For an outbound offer the relay
 // allocation arrives here (whatsmeow otherwise drops the ack), which is what lets the
 // caller bring up media. An error ack tears the call down.
@@ -1289,6 +1307,9 @@ func (e *engine) onCallAck(ack *waBinary.Node) {
 		callID := ""
 		if en := findChild(ack, "error"); en != nil {
 			callID = en.AttrGetter().String("call-id")
+		}
+		if callID == "" {
+			callID = e.callOfOffer(ack.AttrGetter().OptionalString("id"))
 		}
 		if ackType := ack.AttrGetter().OptionalString("type"); ackType != "" && ackType != "offer" {
 			e.c.log.Warn().Str("call_id", callID).Str("error_code", errCode).Str("ack_type", ackType).

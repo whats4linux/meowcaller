@@ -58,6 +58,7 @@ func (e *engine) placeGroupCall(
 	m.creator = self
 	m.from = types.NewJID(callID, "call")
 	m.direction = CallDirectionOutgoing
+	m.offerID, _ = node.Attrs["id"].(string)
 	m.group = true
 	m.localVideo = opts.Video
 	m.remoteVideo = opts.Video

@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine — `implemented`
+
+- A refused offer ends its call also when the server's error ack does not name the call:
+  the ack repeats the stanza ID of the offer. Such a call used to stay in "calling".
+
 ### engine/media — `implemented`
 
 - Audio that is authentic but wrapped in malformed RED is reported as `malformed_audio`,

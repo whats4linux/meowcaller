@@ -41,3 +41,32 @@ func TestErrorAckOnOfferEndsCall(t *testing.T) {
 		}
 	}
 }
+
+// The refusal of an offer need not name the call: the ack repeats the stanza's id. An ack
+// with neither, or with the id of something else, says nothing about the call.
+func TestErrorAckNamesTheOfferByItsID(t *testing.T) {
+	bare := func(attrs waBinary.Attrs) *waBinary.Node {
+		attrs["class"], attrs["error"] = "call", "412"
+		return &waBinary.Node{Tag: "ack", Attrs: attrs}
+	}
+	for name, tc := range map[string]struct {
+		ack   waBinary.Attrs
+		ended bool
+	}{
+		"offer":         {waBinary.Attrs{"type": "offer", "id": "OFFER"}, true},
+		"no type":       {waBinary.Attrs{"id": "OFFER"}, true},
+		"another ID":    {waBinary.Attrs{"type": "offer", "id": "INVITE"}, false},
+		"no ID":         {waBinary.Attrs{"type": "offer"}, false},
+		"another thing": {waBinary.Attrs{"type": "accept", "id": "OFFER"}, false},
+	} {
+		eng, call := testEngineWithOutgoingCall()
+		eng.calls["CID"].offerID = "OFFER"
+		eng.calls["OTHER"] = &engineCall{} // has sent no offer
+		var reason string
+		call.OnEnd(func(r string) { reason = r })
+		eng.onCallAck(bare(tc.ack))
+		if ended := call.State() == CallPhaseEnded; ended != tc.ended || ended && reason != "server:412" {
+			t.Errorf("%s: ended %v, reason %q", name, ended, reason)
+		}
+	}
+}
