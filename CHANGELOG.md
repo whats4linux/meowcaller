@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/media — `implemented`
+
+- Audio that is authentic but wrapped in malformed RED is reported as `malformed_audio`,
+  no longer as a packet that failed authentication.
+
 ### engine/group-control — `implemented`
 
 - Answering, declining and hanging up read where the call's stanzas go under the lock,

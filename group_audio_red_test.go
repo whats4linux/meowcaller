@@ -28,8 +28,11 @@ func TestParticipantReceiveRegistryUnwrapsREDAudio(t *testing.T) {
 				t.Fatal(err)
 			}
 			packet, _ := protectParticipantRTP(t, iota32(), self, peer, 0, tc.payloadType, tc.payload)
-			_, ok := registry.DecodeAudio(packet)
+			audio, ok := registry.DecodeAudio(packet)
 			if tc.want == nil {
+				if audio.ParticipantID == "" || audio.SSRC == 0 {
+					t.Fatalf("malformed RED looks like a packet that failed authentication: %+v", audio)
+				}
 				if ok || len(decoder.payloads) != 0 {
 					t.Fatalf("malformed RED reached the decoder: %x", decoder.payloads)
 				}

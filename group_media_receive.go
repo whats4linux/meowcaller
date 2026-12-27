@@ -874,7 +874,8 @@ func (r *participantReceiveRegistry) DecodeAudio(packet []byte) (decodedParticip
 		frames, err := mlow.DepackSplitRed(payload, r.log)
 		if err != nil {
 			r.log.Debug().Err(err).Uint32("ssrc", header.Ssrc).Msg("dropping malformed RED audio")
-			return decodedParticipantAudio{}, false
+			// Naming the sender tells the caller that the packet itself was authentic.
+			return decodedParticipantAudio{ParticipantID: receiver.participantID, SSRC: header.Ssrc}, false
 		}
 		payload = frames[len(frames)-1].Data // the current frame is last, after the redundant ones
 	}

@@ -922,7 +922,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 	}()
 
 	buf := make([]byte, 1500)
-	var rtpIn, rtpSeen, unprotectFail, rtpInspect, vidIn, appDataIn, appDataUnprotectFail, videoUnprotectFail, videoFrameIn, videoSinkMissing, rtcpIn, rtcpAuthFail, groupForwardingInvalid uint64
+	var rtpIn, rtpSeen, unprotectFail, malformedAudio, rtpInspect, vidIn, appDataIn, appDataUnprotectFail, videoUnprotectFail, videoFrameIn, videoSinkMissing, rtcpIn, rtcpAuthFail, groupForwardingInvalid uint64
 	lateAudio := newLateAudioFilter()
 	var lateAudioDropped uint64
 	for {
@@ -1207,6 +1207,13 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 			continue
 		}
 		audio, ok := audioReceivers.DecodeAudio(pkt)
+		if !ok && audio.ParticipantID != "" {
+			if malformedAudio++; malformedAudio == 1 {
+				log.Warn().Uint32("ssrc", vh.Ssrc).Uint8("pt", vh.PayloadType).Int("bytes", n).Msg("dropping audio RTP with a malformed payload")
+			}
+			e.c.diag.Emit("rtp", map[string]any{"event": "malformed_audio", "pt": vh.PayloadType, "ssrc": vh.Ssrc, "seq": vh.SequenceNumber, "bytes": n})
+			continue
+		}
 		if !ok {
 			if unprotectFail++; unprotectFail == 1 {
 				log.Warn().Uint32("ssrc", vh.Ssrc).Int("bytes", n).Msg("audio RTP did not match an authenticated active participant")
