@@ -52,6 +52,47 @@ func TestInitialAndInviteGroupOfferShapes(t *testing.T) {
 	}
 }
 
+// A voice chat is the group's offer with one more attribute, and nothing without a group.
+func TestInitialGroupOfferOfVoiceChat(t *testing.T) {
+	self := types.JID{User: "100001", Server: types.HiddenUserServer, Device: 1}
+	group := types.NewJID("120363000000000001", types.GroupServer)
+	params := InitialGroupOfferParams{CallID: "CID", CallCreator: self, GroupJID: group}
+	for _, user := range []string{"100001", "200002", "300003"} {
+		jid := types.NewJID(user, types.HiddenUserServer)
+		params.Participants = append(params.Participants, GroupCallParticipant{JID: jid, Devices: []GroupCallDevice{{JID: jid}}})
+	}
+	params.Participants[0].Devices[0].JID = self
+
+	ringing, err := BuildInitialGroupOffer(params)
+	if err != nil {
+		t.Fatalf("group call: %v", err)
+	}
+	if v, on := contentNodes(t, ringing)[0].Attrs["lightweight"]; on {
+		t.Fatalf("a group call is marked as a voice chat: %v", v)
+	}
+	params.VoiceChat = true
+	chat, err := BuildInitialGroupOffer(params)
+	if err != nil {
+		t.Fatalf("voice chat: %v", err)
+	}
+	offer := contentNodes(t, chat)[0]
+	if offer.Tag != "offer" || offer.Attrs["lightweight"] != "1" || offer.Attrs["group-jid"] != group {
+		t.Fatalf("voice chat offer = %s %v", offer.Tag, offer.Attrs)
+	}
+	if got := childTags(t, chat); !eqTags(got, childTags(t, ringing)) {
+		t.Fatalf("voice chat children = %v", got)
+	}
+
+	noGroup, video := params, params
+	noGroup.GroupJID = types.EmptyJID
+	video.Video = true
+	for name, p := range map[string]InitialGroupOfferParams{"no group": noGroup, "video": video} {
+		if _, err := BuildInitialGroupOffer(p); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 func TestActiveGroupInviteResponsesUseCallScope(t *testing.T) {
 	creator := types.JID{User: "100001", Server: types.HiddenUserServer, Device: 1}
 	preaccept, err := BuildActiveGroupPreaccept("CID", creator, "PRE", true)

@@ -48,6 +48,12 @@ type GroupCallOptions struct {
 	GroupJID string
 	// Video advertises an H.264 group video call.
 	Video bool
+	// VoiceChat starts the voice chat of GroupJID instead: its members are told and may
+	// join, nobody is rung. It needs GroupJID and excludes Video. The targets are named in
+	// the offer as for a call: 2 to 31 of them, each with a reachable device, so name only
+	// some members of a larger group. The server refuses some chats, those of large groups
+	// for one: the call then ends with the reason "server:<code>".
+	VoiceChat bool
 }
 
 // NewClient wraps a connected whatsmeow client and installs the call event handlers.

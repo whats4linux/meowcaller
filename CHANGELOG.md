@@ -12,6 +12,13 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 - A refused offer ends its call also when the server's error ack does not name the call:
   the ack repeats the stanza ID of the offer. Such a call used to stay in "calling".
 
+### signaling/group — `implemented`
+
+- `GroupCallOptions.VoiceChat` starts the voice chat of a WhatsApp group: the offer
+  carries `lightweight="1"`, so members get a banner to join from and nobody is rung.
+  Not confirmed against the server yet: the attribute, and that large groups are refused
+  with error 412, come from WhiskeySockets/Baileys#3281.
+
 ### engine/media — `implemented`
 
 - Audio that is authentic but wrapped in malformed RED is reported as `malformed_audio`,

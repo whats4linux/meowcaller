@@ -137,6 +137,8 @@ type InitialGroupOfferParams struct {
 	GroupJID     types.JID
 	Participants []GroupCallParticipant
 	Video        bool
+	// VoiceChat marks the call as the voice chat of GroupJID.
+	VoiceChat bool
 }
 
 // BuildActiveGroupPreaccept builds the eager response to an active-call invite.
@@ -192,6 +194,9 @@ func BuildInitialGroupOffer(params InitialGroupOfferParams) (waBinary.Node, erro
 	if len(params.Participants) < 3 {
 		return waBinary.Node{}, fmt.Errorf("signaling: build initial group offer: self and at least two remote participants are required")
 	}
+	if params.VoiceChat && (params.GroupJID.IsEmpty() || params.Video) {
+		return waBinary.Node{}, fmt.Errorf("signaling: build initial group offer: a voice chat belongs to a group and has no video")
+	}
 	users, err := buildGroupUsers(params.Participants, params.CallCreator, params.Video)
 	if err != nil {
 		return waBinary.Node{}, err
@@ -207,6 +212,10 @@ func BuildInitialGroupOffer(params InitialGroupOfferParams) (waBinary.Node, erro
 	offer := offerAction("offer", params.CallID, params.CallCreator, children)
 	if !params.GroupJID.IsEmpty() {
 		offer.Attrs["group-jid"] = params.GroupJID
+	}
+	if params.VoiceChat {
+		// Source of truth: https://github.com/WhiskeySockets/Baileys/blob/9a7d3390cb22d007197229294624013ab38f5b02/packages/voip/src/manager.ts#L227
+		offer.Attrs["lightweight"] = "1"
 	}
 	return callWrap(types.NewJID(params.CallID, "call"), nil, offer), nil
 }

@@ -40,7 +40,7 @@ func (e *engine) placeGroupCall(
 	callID := newCallID()
 	node, err := signaling.BuildInitialGroupOffer(signaling.InitialGroupOfferParams{
 		CallID: callID, CallCreator: self, GroupJID: groupJID,
-		Participants: participants, Video: opts.Video,
+		Participants: participants, Video: opts.Video, VoiceChat: opts.VoiceChat,
 	})
 	if err != nil {
 		return nil, err
@@ -75,6 +75,7 @@ func (e *engine) placeGroupCall(
 		Str("call_id", callID).
 		Int("target_count", len(selected)).
 		Bool("video", opts.Video).
+		Bool("voice_chat", opts.VoiceChat).
 		Msg("group offer sent")
 	return call, nil
 }
