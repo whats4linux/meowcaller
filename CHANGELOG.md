@@ -7,6 +7,14 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine — `implemented`
+
+- A group call whose offer the server answers with status 207 goes on. 207 says that the
+  call was made although somebody could not be asked into it; it used to end the call.
+- `GroupCallParticipant.Error` says why the server could not ask somebody into the call.
+- A group update without a relay leaves the known one in place. It used to remove it, and
+  the call then waited for a relay for good.
+
 ### signaling/group — `implemented`
 
 - The roster in the answer to a group offer is read as it comes: without the transaction

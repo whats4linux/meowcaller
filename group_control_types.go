@@ -28,6 +28,7 @@ type groupCallParticipant struct {
 	PN      types.JID
 	State   string
 	Type    string
+	Error   uint32
 	Devices []groupCallDevice
 }
 
@@ -121,7 +122,7 @@ func groupCallUpdateFromSignaling(update signaling.GroupCallUpdate) groupCallUpd
 	for i, participant := range update.Participants {
 		out.Participants[i] = groupCallParticipant{
 			JID: participant.JID, PN: participant.PN,
-			State: participant.State, Type: participant.Type,
+			State: participant.State, Type: participant.Type, Error: participant.Error,
 			Devices: make([]groupCallDevice, len(participant.Devices)),
 		}
 		for j, device := range participant.Devices {

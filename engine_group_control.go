@@ -208,6 +208,10 @@ func (e *engine) applyGroupUpdate(update groupCallUpdate) bool {
 		e.mu.Unlock()
 		return false
 	}
+	if stored.Relay == nil && m.groupUpdate != nil {
+		// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/5c78c7d9125a96c454a8060cf998a66edfaf90db/src/handlers/call.rs#L2352-L2441
+		stored.Relay = cloneGroupCallUpdate(*m.groupUpdate).Relay
+	}
 	m.group = true
 	m.groupUpdate = &stored
 	if !update.CallCreator.IsEmpty() {

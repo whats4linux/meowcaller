@@ -1299,11 +1299,18 @@ func (e *engine) callOfOffer(offerID string) string {
 	return ""
 }
 
+// callAckServed tells whether the error attribute of a call ack is no refusal: the server did
+// what it was asked to. With 207 it could not do so for everybody.
+func callAckServed(code string) bool {
+	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/5c78c7d9125a96c454a8060cf998a66edfaf90db/wacore/src/stanza/group_call.rs#L453-L488
+	return code == "" || code == "0" || code == "207"
+}
+
 // onCallAck handles an <ack class="call"> node. For an outbound offer the relay
 // allocation arrives here (whatsmeow otherwise drops the ack), which is what lets the
 // caller bring up media. An error ack tears the call down.
 func (e *engine) onCallAck(ack *waBinary.Node) {
-	if errCode := ack.AttrGetter().String("error"); errCode != "" {
+	if errCode := ack.AttrGetter().OptionalString("error"); !callAckServed(errCode) {
 		callID := ""
 		if en := findChild(ack, "error"); en != nil {
 			callID = en.AttrGetter().String("call-id")
@@ -1326,6 +1333,12 @@ func (e *engine) onCallAck(ack *waBinary.Node) {
 		return
 	}
 	if isGroup {
+		for _, participant := range groupUpdate.Participants {
+			if participant.Error != 0 {
+				e.c.log.Warn().Str("call_id", groupUpdate.CallID).Uint32("error_code", participant.Error).
+					Msg("server could not ask somebody into the group call")
+			}
+		}
 		// Source of truth: https://github.com/purpshell/meowcaller/blob/7cb6045001dafd2514f53e85cd8c3e419c13adbe/datasheets/voip-initial-group-call.md#L27-L33
 		e.applyGroupUpdate(groupCallUpdateFromSignaling(*groupUpdate))
 		return

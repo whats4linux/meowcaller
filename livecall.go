@@ -63,9 +63,11 @@ type GroupCallState struct {
 
 // GroupCallParticipant is one participant in an authoritative group-call roster.
 type GroupCallParticipant struct {
-	JID        types.JID
-	PN         types.JID
-	State      string
+	JID   types.JID
+	PN    types.JID
+	State string
+	// Error is why the server could not ask this participant into the call, 0 if it could.
+	Error      uint32
 	HandRaised bool
 	Devices    []GroupCallDevice
 }
@@ -224,7 +226,7 @@ func groupCallStateFromUpdate(update groupCallUpdate) GroupCallState {
 			}
 		}
 		state.Participants[participantIndex] = GroupCallParticipant{
-			JID: participant.JID, PN: participant.PN, State: participant.State,
+			JID: participant.JID, PN: participant.PN, State: participant.State, Error: participant.Error,
 			Devices: devices,
 		}
 	}
