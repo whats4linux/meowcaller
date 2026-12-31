@@ -308,6 +308,46 @@ func TestVideoAcceptanceRequestsSourceKeyframe(t *testing.T) {
 	}
 }
 
+// Whoever accepts video that we did not ask for, or do not want any more, is not told that
+// our camera is on.
+func TestUnaskedVideoAcceptanceSendsNothing(t *testing.T) {
+	for name, prepare := range map[string]func(*testing.T, *Call){
+		"never asked": func(*testing.T, *Call) {},
+		"called off": func(t *testing.T, call *Call) {
+			if err := errors.Join(call.StartVideo(), call.StopVideo()); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			eng, call := testEngineWithOutgoingCall()
+			m := eng.calls[call.ID()]
+			m.localVideo, m.videoTx = false, &videoSender{}
+			var sent []waBinary.Node
+			eng.sendCallNode = func(_ context.Context, node waBinary.Node) error {
+				sent = append(sent, node)
+				return nil
+			}
+			prepare(t, call)
+			before, heard, keyframes := len(sent), 0, 0
+			call.OnVideoState(func(VideoState) { heard++ })
+			call.OnVideoKeyframeRequest(func() { keyframes++ })
+
+			eng.onVideoStanza(videoStateNode(signaling.VideoStateUpgradeAccept))
+
+			if len(sent) != before {
+				t.Errorf("sent %#v", sent[before:])
+			}
+			if active, _ := senderVideoState(m.videoTx); active || m.localVideo || call.IsSendingVideo() {
+				t.Error("our video is on")
+			}
+			if heard != 1 || keyframes != 0 {
+				t.Errorf("told %d times, %d keyframes wanted", heard, keyframes)
+			}
+		})
+	}
+}
+
 func TestCallSetsVideoOrientation(t *testing.T) {
 	eng, call := testEngineWithOutgoingCall()
 	var sent waBinary.Node

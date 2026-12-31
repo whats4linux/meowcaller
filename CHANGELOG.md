@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/video — `implemented`
+
+- A peer that accepts video which this client did not ask for, or has called off since, is not
+  told that our camera is on.
+
 ### engine/voice-chat — `implemented`
 
 - `JoinVoiceChat` also joins a voice chat that this client started and left since. The server
