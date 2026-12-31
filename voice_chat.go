@@ -44,7 +44,8 @@ const (
 	voiceChatMediaLooks = 3
 )
 
-// voiceChat is a voice chat that somebody else started, as it was announced.
+// voiceChat is a voice chat that somebody else started, as it was announced, or that this
+// client started.
 type voiceChat struct {
 	signaling.VoiceChatAnnouncement
 	heard time.Time
@@ -60,8 +61,9 @@ type voiceChatJoin struct {
 }
 
 // JoinVoiceChat joins the running voice chat callID of a group without being rung by
-// anybody in it. The server must have announced it to this client before. The call comes
-// back connecting, like one that was answered. A refusal is a *VoiceChatRefusedError.
+// anybody in it. The server must have announced it to this client before, or this client
+// started it and left it since. The call comes back connecting, like one that was answered.
+// A refusal is a *VoiceChatRefusedError.
 //
 // NOT VALIDATED: no live server has answered a lobby request of ours.
 func (c *Client) JoinVoiceChat(ctx context.Context, callID string) (*Call, error) {
@@ -177,6 +179,12 @@ func (e *engine) noteVoiceChat(ev *events.CallOffer) {
 		}
 		return
 	}
+	e.rememberVoiceChat(announced)
+}
+
+// rememberVoiceChat keeps a voice chat as one that can be joined.
+func (e *engine) rememberVoiceChat(announced signaling.VoiceChatAnnouncement) {
+	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/d7a209fb5ec1d67ac2b1a708547f4679f9846924/src/voip/direct/announcements.rs#L149-L199
 	chat := voiceChat{VoiceChatAnnouncement: announced, heard: time.Now()}
 	e.mu.Lock()
 	defer e.mu.Unlock()

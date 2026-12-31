@@ -7,11 +7,13 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/purpshell/meowcaller/signaling"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 )
 
 // lidTable is a LID store that knows these phone numbers.
@@ -213,5 +215,57 @@ func TestVoiceChatOfALargeGroupIsWithOthers(t *testing.T) {
 	}
 	if _, err := s.c.GroupCallWithOptions(t.Context(), slices.Repeat([]string{vcSelf.String()}, 40), opts); err == nil {
 		t.Fatal("a voice chat of nobody else was started")
+	}
+}
+
+// A voice chat of our own also goes on without us, and can be joined again until it is over.
+func TestJoinOwnVoiceChatAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newVoiceChatServer(t)
+		s.answer = func(_ context.Context, id string) (*waBinary.Node, error) {
+			callID, _ := s.nodes[0].GetChildren()[0].Attrs["call-id"].(string)
+			roster := vcRoster("", vcCreator)
+			roster.Attrs["call-id"], roster.Attrs["call-creator"] = callID, vcSelf
+			ack := vcLobbyAck(id)
+			ack.Attrs["from"], ack.Content = types.NewJID(callID, "call"), []waBinary.Node{roster}
+			return ack, nil
+		}
+		targets, _ := vcMembers(maxListedMembers + 1)
+		call, err := s.c.GroupCallWithOptions(t.Context(), targets, GroupCallOptions{GroupJID: vcGroup.String(), VoiceChat: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = s.c.JoinVoiceChat(t.Context(), call.ID()); !errors.Is(err, ErrVoiceChatJoined) {
+			t.Fatalf("while we are in it: %v", err)
+		}
+		if err = call.Hangup(); err != nil {
+			t.Fatal(err)
+		}
+		again, err := s.c.JoinVoiceChat(t.Context(), call.ID())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again.ID() != call.ID() || again.Peer() != vcSelf || again.State() != CallPhaseConnecting {
+			t.Fatalf("%s of %s: %v", again.ID(), again.Peer(), again.State())
+		}
+		s.wantActions(t, "offer", "terminate", "lobby", "preaccept", "accept")
+		s.finishCall(call.ID(), "test")
+		s.onVoiceChatTerminate(&events.CallTerminate{BasicCallMeta: types.BasicCallMeta{From: types.NewJID(call.ID(), "call"), CallID: call.ID(), CallCreator: vcSelf}})
+		if _, err = s.c.JoinVoiceChat(t.Context(), call.ID()); !errors.Is(err, ErrVoiceChatOver) {
+			t.Fatalf("once it is over: %v", err)
+		}
+	})
+}
+
+// Nobody heard of a voice chat whose offer did not go out.
+func TestOwnVoiceChatThatWasNotSent(t *testing.T) {
+	s := newVoiceChatServer(t)
+	targets, _ := vcMembers(maxListedMembers + 1)
+	s.sendCallNode = func(context.Context, waBinary.Node) error { return errors.New("offline") }
+	if _, err := s.c.GroupCallWithOptions(t.Context(), targets, GroupCallOptions{GroupJID: vcGroup.String(), VoiceChat: true}); err == nil {
+		t.Fatal("placed")
+	}
+	if len(s.voiceChats) != 0 {
+		t.Fatalf("%+v", s.voiceChats)
 	}
 }

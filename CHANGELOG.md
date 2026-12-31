@@ -7,6 +7,13 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/voice-chat — `implemented`
+
+- `JoinVoiceChat` also joins a voice chat that this client started and left since. The server
+  announces a voice chat to everybody but whoever starts it, so it said that ours was over
+  while others were still in it.
+- NOT VALIDATED: no live server has answered a lobby request of ours.
+
 ### engine/waiting-room — `implemented`
 
 - `TestWaitingRoomHeartbeatEndsJoinAfterRepeatedFailures` waits for `OnEnd`. It looked at the

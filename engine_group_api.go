@@ -68,6 +68,10 @@ func (e *engine) placeGroupCall(
 		e.finishCall(callID, "offer_failed")
 		return nil, fmt.Errorf("meowcaller: send group offer: %w", err)
 	}
+	if opts.VoiceChat {
+		// It goes on without us once others are in it. Nobody announces it to us.
+		e.rememberVoiceChat(signaling.VoiceChatAnnouncement{CallID: callID, CallCreator: self, GroupJID: groupJID})
+	}
 	e.c.log.Info().
 		Str("call_id", callID).
 		Int("target_count", len(selected)).
