@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/screen-share — `implemented`
+
+- A call that ends while a screen share is being announced reports neither the share nor a
+  request for a keyframe after its end. `StartScreenShare` returns an error then.
+
 ### engine/voice-chat start — `implemented`
 
 - `Peer` of a voice chat of a large group is never this account. It was if the list of

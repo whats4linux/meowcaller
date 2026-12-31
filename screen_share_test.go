@@ -190,3 +190,17 @@ func TestTurningOurVideoOffEndsTheScreenShare(t *testing.T) {
 		}
 	}
 }
+
+// The call ends while the share is being announced: nobody hears of a share any more.
+func TestCallEndsDuringTheScreenShare(t *testing.T) {
+	eng, call, _ := activeVideoCall()
+	eng.sendCallNode = func(context.Context, waBinary.Node) error {
+		eng.finishCall("CID", "terminated")
+		return nil
+	}
+	call.OnScreenShare(func(state ScreenShareState) { t.Errorf("%+v after the end", state) })
+	call.OnVideoKeyframeRequest(func() { t.Error("a keyframe is asked for after the end") })
+	if err := call.StartScreenShare(nil); err == nil {
+		t.Fatal("the screen is shared in a call that is over")
+	}
+}

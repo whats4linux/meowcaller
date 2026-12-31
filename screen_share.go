@@ -55,6 +55,12 @@ func (e *engine) setScreenShare(callID string, active bool, screenShareID *uint3
 		e.mu.Unlock()
 		return err
 	}
+	e.mu.Lock()
+	over := e.calls[callID] != m
+	e.mu.Unlock()
+	if over {
+		return errors.New("meowcaller: call ended before the screen share was announced")
+	}
 	call.dispatchScreenShare(ScreenShareState{
 		Participant: participant, Active: active, Version: 2, ScreenShareID: id, HasScreenShareID: true,
 	})
