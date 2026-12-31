@@ -7,6 +7,12 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### relay — `implemented`
+
+- `WithReceived` reports the size of every packet that the relay connection reads, SCTP's
+  own acknowledgements included. Unlike `BytesReceived` it can go on over several
+  connections, so a call can count across a relay migration.
+
 ### engine/participant-mute — `implemented`
 
 - `Call.OnParticipantMute` reports who muted or unmuted, in 1:1 and group calls. In a

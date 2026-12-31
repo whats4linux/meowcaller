@@ -34,3 +34,25 @@ func TestConnectRelayMediaRejectsNilPacketConn(t *testing.T) {
 		t.Fatal("a nil socket from the factory was accepted")
 	}
 }
+
+// Whoever watches a connection hears of every read that brought something.
+func TestReportingConnReportsWhatItRead(t *testing.T) {
+	ours, theirs := net.Pipe()
+	defer ours.Close()
+	var sizes []int
+	conn := &reportingConn{Conn: ours, received: func(n int) { sizes = append(sizes, n) }}
+	go func() {
+		_, _ = theirs.Write(make([]byte, 5))
+		_, _ = theirs.Write(make([]byte, 7))
+		_ = theirs.Close()
+	}()
+	buf := make([]byte, 16)
+	for {
+		if _, err := conn.Read(buf); err != nil {
+			break
+		}
+	}
+	if len(sizes) != 2 || sizes[0] != 5 || sizes[1] != 7 {
+		t.Fatalf("reported %v, want [5 7]", sizes)
+	}
+}

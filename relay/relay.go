@@ -188,7 +188,11 @@ func ConnectRelayMedia(relayAddr *net.UDPAddr, opts ...Option) (*RelayMediaChann
 	lg.Debug().Msg("relay dtls handshake complete")
 
 	// 3. SCTP association over the DTLS conn.
-	assoc, err := sctp.ClientWithOptions(sctp.WithNetConn(dtlsConn), sctp.WithName("wa-voip"), sctp.WithRTOMax(maxSendBackoffMs))
+	var sctpConn net.Conn = dtlsConn
+	if cfg.received != nil {
+		sctpConn = &reportingConn{Conn: dtlsConn, received: cfg.received}
+	}
+	assoc, err := sctp.ClientWithOptions(sctp.WithNetConn(sctpConn), sctp.WithName("wa-voip"), sctp.WithRTOMax(maxSendBackoffMs))
 	if err != nil {
 		return fail(fmt.Errorf("sctp client: %w", err))
 	}
@@ -211,6 +215,20 @@ func ConnectRelayMedia(relayAddr *net.UDPAddr, opts ...Option) (*RelayMediaChann
 	lg.Debug().Str("label", DataChannelLabel).Msg("relay datachannel open")
 
 	return &RelayMediaChannel{udp: udp, dtlsConn: dtlsConn, assoc: assoc, dc: dc, log: lg}, nil
+}
+
+// reportingConn reports the size of everything that is read from a connection.
+type reportingConn struct {
+	net.Conn
+	received func(bytes int)
+}
+
+func (c *reportingConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 {
+		c.received(n)
+	}
+	return n, err
 }
 
 // openMediaSocket returns the datagram socket for one relay connection: the

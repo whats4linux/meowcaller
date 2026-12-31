@@ -14,6 +14,7 @@ type Option func(*config)
 type config struct {
 	log        zerolog.Logger
 	packetConn func(relayAddr *net.UDPAddr) (net.PacketConn, error)
+	received   func(bytes int)
 }
 
 func resolveConfig(opts []Option) config {
@@ -37,6 +38,13 @@ func WithLogger(l zerolog.Logger) Option {
 // channel closes the socket when it closes.
 func WithPacketConn(fn func(relayAddr *net.UDPAddr) (net.PacketConn, error)) Option {
 	return func(c *config) { c.packetConn = fn }
+}
+
+// WithReceived calls fn for every packet the relay sends on the connection, SCTP's own
+// acknowledgements included, with its size. The sizes add up to BytesReceived. fn runs in
+// the receive path and must not block.
+func WithReceived(fn func(bytes int)) Option {
+	return func(c *config) { c.received = fn }
 }
 
 func pickLog(log []zerolog.Logger) zerolog.Logger {
