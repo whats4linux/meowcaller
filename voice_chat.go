@@ -387,8 +387,9 @@ func (e *engine) enterVoiceChat(ctx context.Context, m *engineCall) error {
 // leaveVoiceChat ends the call of a join from this side.
 func (e *engine) leaveVoiceChat(m *engineCall, reason string) {
 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/d7a209fb5ec1d67ac2b1a708547f4679f9846924/src/voip/direct/announcements.rs#L257-L283
-	e.finishCall(m.call.id, reason)
-	e.sendVoiceChatTerminate(m)
+	if e.finishCallFor(m.call.id, reason, m.call) {
+		e.sendVoiceChatTerminate(m)
+	}
 }
 
 func (e *engine) sendVoiceChatTerminate(m *engineCall) {

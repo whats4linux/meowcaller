@@ -141,11 +141,10 @@ func (e *engine) terminateAfterMediaLoss(callID string, owner *engineCall) {
 		e.mu.Unlock()
 		return
 	}
-	to, creator := m.from, m.creator
+	call, to, creator := m.call, m.from, m.creator
 	e.mu.Unlock()
 	e.c.log.Warn().Str("call_id", callID).Msg("media lost, ending call and telling the peer")
-	e.finishCall(callID, "media_lost")
-	if to.IsEmpty() || creator.IsEmpty() {
+	if !e.finishCallFor(callID, "media_lost", call) || to.IsEmpty() || creator.IsEmpty() {
 		return
 	}
 	term := signaling.BuildTerminate(&signaling.TerminateParams{CallID: callID, To: to, CallCreator: creator})

@@ -148,3 +148,22 @@ func TestGroupAnswerMayBeTriedAgain(t *testing.T) {
 		t.Fatalf("Answer after a failed one: %v", err)
 	}
 }
+
+// A voice chat that was left can be joined again under its ID. Whoever still holds the old
+// call has no say in the new one.
+func TestOldCallLeavesItsSuccessorAlone(t *testing.T) {
+	for name, act := range map[string]func(*Call) error{
+		"hangup": (*Call).Hangup, "reject": (*Call).Reject, "answer": (*Call).Answer,
+	} {
+		eng, old, m := activeDirectCall()
+		sent := recordNodes(eng)
+		eng.finishCall("CID", "over")
+		fresh := &Call{eng: eng, id: "CID", peer: old.peer, phase: CallPhaseRinging}
+		next := &engineCall{call: fresh, from: m.from, creator: m.creator, direction: CallDirectionIncoming}
+		eng.calls["CID"] = next
+		_ = act(old)
+		if eng.calls["CID"] != next || fresh.State() != CallPhaseRinging || next.acceptSent || len(*sent) != 0 {
+			t.Errorf("%s: state %v, answered %v, sent %v", name, fresh.State(), next.acceptSent, tagsOf(*sent))
+		}
+	}
+}

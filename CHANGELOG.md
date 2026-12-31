@@ -7,6 +7,12 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/call — `implemented`
+
+- `Hangup`, `Reject` and `Answer` of a call that is over leave a newer call with the same ID
+  alone. A voice chat that was left can be joined again under its ID, and whoever still held
+  the old call ended the new one. Lost media and a failed join end only their own call, too.
+
 ### engine/voice-chat start — `implemented`
 
 - `GroupCallWithOptions` with `VoiceChat` and more than 31 targets offers a hash of the

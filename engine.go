@@ -331,15 +331,19 @@ func (e *engine) lookup(callID string) *engineCall {
 	return e.calls[callID]
 }
 
-// route returns the per-call state for callID, or nil, with where its stanzas go and who
-// created it. A group update may change both at any time.
-func (e *engine) route(callID string) (m *engineCall, to, creator types.JID) {
+// route returns where the stanzas of c go and who created it. A group update may change both
+// at any time. ok is false if another call has taken the ID of c, which is over then.
+func (e *engine) route(c *Call) (to, creator types.JID, ok bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if m = e.calls[callID]; m != nil {
-		to, creator = m.from, m.creator
+	switch m := e.calls[c.id]; {
+	case m == nil:
+		return c.peer, c.peer, true
+	case m.call != c:
+		return types.EmptyJID, types.EmptyJID, false
+	default:
+		return m.from, m.creator, true
 	}
-	return m, to, creator
 }
 
 func (e *engine) callIsVideo(callID string) bool {
@@ -857,7 +861,7 @@ func (e *engine) sendPreaccept(callID string, to, creator types.JID, video bool)
 func (e *engine) answer(c *Call) error {
 	e.mu.Lock()
 	m := e.calls[c.id]
-	if m == nil {
+	if m == nil || m.call != c {
 		e.mu.Unlock()
 		return fmt.Errorf("meowcaller: unknown call %s", c.id)
 	}
@@ -942,13 +946,13 @@ func (e *engine) sendAccept(callID string) error {
 
 // reject declines an inbound call.
 func (e *engine) reject(c *Call) error {
-	m, to, creator := e.route(c.id)
-	if m == nil {
-		to, creator = c.peer, c.peer
+	to, creator, ok := e.route(c)
+	if !ok {
+		return nil
 	}
 	rej := signaling.BuildReject(c.id, to, creator)
 	rej.Attrs["id"] = e.nextCallNodeID()
-	e.finishCall(c.id, "rejected")
+	e.finishCallFor(c.id, "rejected", c)
 	if err := e.transmitCallNode(context.Background(), rej); err != nil {
 		return fmt.Errorf("send reject: %w", err)
 	}
@@ -957,13 +961,13 @@ func (e *engine) reject(c *Call) error {
 
 // hangup ends a call (either direction) and tears down its media.
 func (e *engine) hangup(c *Call) error {
-	m, to, creator := e.route(c.id)
-	if m == nil {
-		to, creator = c.peer, c.peer
+	to, creator, ok := e.route(c)
+	if !ok {
+		return nil
 	}
 	term := signaling.BuildTerminate(&signaling.TerminateParams{CallID: c.id, To: to, CallCreator: creator})
 	term.Attrs["id"] = e.nextCallNodeID()
-	e.finishCall(c.id, "hangup")
+	e.finishCallFor(c.id, "hangup", c)
 	if err := e.transmitCallNode(context.Background(), term); err != nil {
 		return fmt.Errorf("send terminate: %w", err)
 	}
@@ -1717,16 +1721,18 @@ func (e *engine) finishCall(callID, reason string) {
 	e.finishCallFor(callID, reason, nil)
 }
 
-func (e *engine) finishCallFor(callID, reason string, expected *Call) {
+// finishCallFor ends the call callID, only if it is expected unless that is nil. It reports
+// whether there was one to end.
+func (e *engine) finishCallFor(callID, reason string, expected *Call) bool {
 	// Source of truth: https://github.com/purpshell/meowcaller/blob/a3a062ffdd46aed0129f335429d724dd1abb353c/engine.go#L1241-L1292
 	if callID == "" {
-		return
+		return false
 	}
 	e.mu.Lock()
 	m := e.calls[callID]
 	if expected != nil && (m == nil || m.call != expected) {
 		e.mu.Unlock()
-		return
+		return false
 	}
 	e.markPendingLinkEndedLocked(callID)
 	if m != nil {
@@ -1760,7 +1766,7 @@ func (e *engine) finishCallFor(callID, reason string, expected *Call) {
 		waitingRoomCancel()
 	}
 	if call == nil || call.State() == CallPhaseEnded {
-		return
+		return m != nil
 	}
 	call.mu.Lock()
 	player := call.player
@@ -1783,6 +1789,7 @@ func (e *engine) finishCallFor(callID, reason string, expected *Call) {
 			fn(reason)
 		}
 	})
+	return true
 }
 
 // installCallAckHook injects an "ack" entry into whatsmeow's unexported nodeHandlers map
