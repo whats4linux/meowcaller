@@ -57,7 +57,8 @@ type Call struct {
 }
 
 // GroupCallState is a sanitized group-call roster. Transaction zero may contain
-// selected outgoing targets before the first authoritative server transaction.
+// selected outgoing targets before the first authoritative server transaction, or
+// whom the answer to a join of a voice chat names.
 type GroupCallState struct {
 	TransactionID  uint32
 	RekeyRequested bool

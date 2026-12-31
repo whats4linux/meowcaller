@@ -41,6 +41,22 @@ An ordinary 1:1 call may become an ad-hoc group call through `AddParticipant`.
 An invited endpoint receives the active call as an incoming group call and uses
 the normal `Answer` or `Reject` methods.
 
+## Voice chats of groups
+
+```go
+call, err := client.GroupCallByIDWithOptions(
+    ctx, "1234567890-1234567890@g.us", meowcaller.GroupCallOptions{VoiceChat: true},
+)
+
+// A running one that somebody else started, by the call ID of its offer:
+state, err := client.VoiceChatRoster(ctx, callID) // who is in it, without joining
+call, err = client.JoinVoiceChat(ctx, callID)
+```
+
+A joined voice chat is accepted already: `Answer` returns an error. It ends with the reason
+`join_timeout` if others are in it but no media comes. Joining one, and starting one in a
+group of more than 32 members, are not validated in a real call yet.
+
 ## Reactions, hand state, screen sharing, and video
 
 ```go

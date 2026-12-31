@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### docs/voice-chat — `implemented`
+
+- The feature page shows how to start, look into and join the voice chat of a group. The
+  datasheet says what becomes of the roster in the answer to a join.
+
 ### engine/screen-share — `implemented`
 
 - A call that ends while a screen share is being announced reports neither the share nor a
@@ -204,7 +209,8 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 ### engine/call-details — `scaffolded`
 
 - `Call.OnParticipantMute`, `Call.AudioLevels` and `Call.MediaStats` exist with their
-  final signatures. They answer as if nothing had arrived yet.
+  final signatures. They answer as if nothing had arrived yet. Implemented by the entries
+  engine/participant-mute and engine/call-media above.
 
 ### engine — `implemented`
 

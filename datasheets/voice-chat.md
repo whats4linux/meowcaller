@@ -62,13 +62,16 @@ terminate (`src/voip/direct/announcements.rs` L257-L283).
   lightweight start without silence rings the group"), whatsapp-rust sends none. The offer
   with a hash carries `vc_init`. The offer that lists the members stays as it is: live
   servers answered it with 200 and 207.
+- **Is the roster in the answer complete?** Unknown. It counts until the first group update,
+  which replaces it even with the same transaction; `GroupState` gives it as transaction 0.
+  Upstream found the answer to a link join to be of the transaction of the update after it.
 - **Is a relay in the answer ours?** The request comes before we are in the call. A relay
   that cannot be read is taken as none; a later group update brings one.
 - **Which refusals are there?** Unknown. The code is passed on as it came.
 - **Is a refused accept final?** After a lobby request it is taken so and the call ends. An
   error on the accept of a call that rang is ignored, as before.
 - **When do the relay and the key come?** Unknown. A joined voice chat with people in it that
-  has neither after half a minute is left again.
+  has neither for half a minute is left again, also if its media had started and failed.
 
 ## Go envelope (signatures only)
 
