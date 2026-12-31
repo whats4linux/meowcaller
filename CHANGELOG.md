@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/voice-chat — `implemented`
+
+- `Answer` of a joined voice chat returns an error, as of any call that is answered. The join
+  has accepted it already, and a second accept went out.
+
 ### engine/dead-call — `implemented`
 
 - `TestDeadCallEnds` no longer fails on a busy machine. It waited for five packets, 300 ms of

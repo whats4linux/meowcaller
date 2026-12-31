@@ -278,6 +278,7 @@ func (e *engine) beginVoiceChatJoin(chat voiceChat, self types.JID, stopWaiting 
 		Capability: slices.Clone(signaling.CapabilityOffer),
 	}
 	m.join = &voiceChatJoin{stopWaiting: stopWaiting}
+	m.acceptSent = true // enterVoiceChat sends it, or the call goes
 	return m, true
 }
 

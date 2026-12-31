@@ -717,3 +717,18 @@ func TestJoinVoiceChatWhileTheGateThinks(t *testing.T) {
 	}
 	s.finishCall("CID", "test")
 }
+
+// The join has accepted the call. Answering it as well would be a second accept.
+func TestJoinedVoiceChatIsAnswered(t *testing.T) {
+	s := newVoiceChatServer(t)
+	s.onOffer(vcOffer(nil))
+	call, err := s.c.JoinVoiceChat(t.Context(), "CID")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := call.Answer(); err == nil {
+		t.Fatal("answered once more")
+	}
+	s.wantActions(t, "lobby", "preaccept", "accept")
+	s.finishCall("CID", "test")
+}
