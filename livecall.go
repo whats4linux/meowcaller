@@ -54,6 +54,8 @@ type Call struct {
 	handRaises                map[types.JID]bool
 	onScreenShare             func(ScreenShareState)
 	screenShares              map[types.JID]ScreenShareState
+	// media has a lock of its own, to be taken after mu.
+	media                     callMedia
 }
 
 // GroupCallState is a sanitized group-call roster. Transaction zero may contain

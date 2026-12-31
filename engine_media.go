@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"net"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -149,7 +150,7 @@ func (e *engine) terminateAfterMediaLoss(callID string, owner *engineCall) {
 // the channel and the allocate bytes (re-sent by the keepalive).
 //
 // NOT VALIDATED: live-relay only.
-func (e *engine) connectAndAllocate(ctx context.Context, rd *relayData, streamSsrcs [9]uint32, inbound bool) (*relay.RelayMediaChannel, []byte, error) {
+func (e *engine) connectAndAllocate(ctx context.Context, call *Call, rd *relayData, streamSsrcs [9]uint32, inbound bool) (*relay.RelayMediaChannel, []byte, error) {
 	log := e.c.log
 	ep := getMediaRelayEndpoint(rd, inbound)
 	if ep == nil || len(ep.addresses) == 0 {
@@ -162,7 +163,7 @@ func (e *engine) connectAndAllocate(ctx context.Context, rd *relayData, streamSs
 		"ipv4": ep.addresses[0].ipv4, "port": ep.addresses[0].port, "token_id": ep.tokenID,
 	})
 
-	ch, err := e.dialRelay(ctx, addr)
+	ch, err := e.dialRelay(ctx, call, addr)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -202,15 +203,16 @@ func (e *engine) connectAndAllocate(ctx context.Context, rd *relayData, streamSs
 	return ch, allocate, nil
 }
 
-// dialRelay opens the relay media DataChannel to addr, giving up after 12 s.
-func (e *engine) dialRelay(ctx context.Context, addr *net.UDPAddr) (*relay.RelayMediaChannel, error) {
+// dialRelay opens the relay media DataChannel to addr, giving up after 12 s. What arrives
+// on it counts for call.
+func (e *engine) dialRelay(ctx context.Context, call *Call, addr *net.UDPAddr) (*relay.RelayMediaChannel, error) {
 	type result struct {
 		ch  *relay.RelayMediaChannel
 		err error
 	}
 	done := make(chan result, 1)
 	go func() {
-		ch, err := relay.ConnectRelayMedia(addr, relay.WithLogger(e.c.log), relay.WithPacketConn(e.c.mediaPacketConn))
+		ch, err := relay.ConnectRelayMedia(addr, relay.WithLogger(e.c.log), relay.WithPacketConn(e.c.mediaPacketConn), relay.WithReceived(call.relayReceived))
 		done <- result{ch, err}
 	}()
 	abandon := func() {
@@ -239,7 +241,7 @@ func (e *engine) dialRelay(ctx context.Context, addr *net.UDPAddr) (*relay.Relay
 // relay with the call's relay credentials, sends the consent ping, and swaps the
 // link over. The caller then sends the allocate for the new relay. Video waits
 // for a fresh IDR, as the peers lost whatever was in flight to the old relay.
-func (e *engine) migrateGroupRelay(ctx context.Context, callID string, link *relayLink, target *relayEndpoint) error {
+func (e *engine) migrateGroupRelay(ctx context.Context, call *Call, callID string, link *relayLink, target *relayEndpoint) error {
 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/5d8f97fe2d73f96d2e042769b432be56b6dc747b/src/voip/transport/native.rs#L850-L864
 	addr := &net.UDPAddr{IP: net.ParseIP(target.addresses[0].ipv4), Port: int(target.addresses[0].port)}
 	e.c.log.Info().
@@ -247,7 +249,7 @@ func (e *engine) migrateGroupRelay(ctx context.Context, callID string, link *rel
 		Str("relay_name", target.relayName).
 		Str("addr", addr.String()).
 		Msg("group relay moved, reconnecting media")
-	ch, err := e.dialRelay(ctx, addr)
+	ch, err := e.dialRelay(ctx, call, addr)
 	if err != nil {
 		return err
 	}
@@ -311,7 +313,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 	if err != nil {
 		return err
 	}
-	relayCh, allocate, err := e.connectAndAllocate(ctx, rd, streamSsrcs, inbound)
+	relayCh, allocate, err := e.connectAndAllocate(ctx, call, rd, streamSsrcs, inbound)
 	if err != nil {
 		return err
 	}
@@ -613,7 +615,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 					if err != nil {
 						log.Warn().Err(err).Str("call_id", callID).Msg("group relay allocation has no usable endpoint")
 					} else if target != nil {
-						if err = e.migrateGroupRelay(ctx, callID, ch, target); err != nil {
+						if err = e.migrateGroupRelay(ctx, call, callID, ch, target); err != nil {
 							log.Warn().Err(err).Str("call_id", callID).Msg("group relay reconnect failed, ending media")
 							_ = ch.Close()
 							return
@@ -924,6 +926,15 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 	buf := make([]byte, 1500)
 	var rtpIn, rtpSeen, unprotectFail, malformedAudio, rtpInspect, vidIn, appDataIn, appDataUnprotectFail, videoUnprotectFail, videoFrameIn, videoSinkMissing, rtcpIn, rtcpAuthFail, groupForwardingInvalid uint64
 	lateAudio := newLateAudioFilter()
+	audioLoss := make(map[uint32]*audioLossWindow)
+	countAudio := func(ssrc uint32, seq uint16) {
+		window := audioLoss[ssrc]
+		if window == nil {
+			window = &audioLossWindow{}
+			audioLoss[ssrc] = window
+		}
+		call.audioArrived(window.observe(seq))
+	}
 	var lateAudioDropped uint64
 	for {
 		if ctx.Err() != nil {
@@ -946,6 +957,13 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 			for receiver := range appDataReceivers {
 				if _, active := activeReceivers[receiver]; !active {
 					delete(appDataReceivers, receiver)
+				}
+			}
+			// Whoever comes back starts a stream of its own.
+			activeAudio := audioReceivers.ActiveAudioSSRCs()
+			for ssrc := range audioLoss {
+				if !slices.Contains(activeAudio, ssrc) {
+					delete(audioLoss, ssrc)
 				}
 			}
 			rosterGeneration = currentRosterGeneration
@@ -1200,6 +1218,9 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 			continue
 		}
 		if lateAudio.late(vh.Ssrc, vh.SequenceNumber) {
+			if audioLoss[vh.Ssrc] != nil {
+				countAudio(vh.Ssrc, vh.SequenceNumber)
+			}
 			if lateAudioDropped++; lateAudioDropped == 1 {
 				log.Debug().Uint32("ssrc", vh.Ssrc).Uint16("seq", vh.SequenceNumber).Msg("dropping late or duplicate audio RTP")
 			}
@@ -1208,6 +1229,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 		}
 		audio, ok := audioReceivers.DecodeAudio(pkt)
 		if !ok && audio.ParticipantID != "" {
+			countAudio(vh.Ssrc, vh.SequenceNumber)
 			if malformedAudio++; malformedAudio == 1 {
 				log.Warn().Uint32("ssrc", vh.Ssrc).Uint8("pt", vh.PayloadType).Int("bytes", n).Msg("dropping audio RTP with a malformed payload")
 			}
@@ -1222,6 +1244,8 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 			continue
 		}
 		lateAudio.accept(vh.Ssrc, vh.SequenceNumber)
+		countAudio(vh.Ssrc, vh.SequenceNumber)
+		call.heard(audio.UserJID, audio.PCM)
 		audioReception.Observe(audio.SSRC, vh.SequenceNumber, audio.Timestamp, uint64(time.Now().UnixMilli()), SampleRate)
 		e.c.diag.Emit("rtp", map[string]any{
 			"event": "in", "ssrc": audio.SSRC, "seq": vh.SequenceNumber,

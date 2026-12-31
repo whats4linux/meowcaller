@@ -34,6 +34,7 @@ type quietRelay struct {
 	port int
 	mode atomic.Int32
 	got  atomic.Uint64
+	play chan []byte // packets to send to the call, if a test sets it
 }
 
 func newQuietRelay(t *testing.T, mode int32) *quietRelay {
@@ -101,6 +102,8 @@ func (r *quietRelay) serve(c net.Conn) {
 			select {
 			case <-done:
 				return
+			case packet := <-r.play:
+				_, _ = dc.Write(packet)
 			case <-pace.C:
 				if r.mode.Load() != relaySilent {
 					_, _ = dc.Write(pong)

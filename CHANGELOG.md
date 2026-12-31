@@ -7,6 +7,17 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/call-media — `implemented`
+
+- `Call.MediaStats` counts what a call receives: bytes on the relay connection, over all
+  relays it moves to, audio packets, and audio packets that never came. A packet counts as
+  lost once the stream is 8 packets past it, so the counters only grow. A jump of 3000
+  packets, or of 256 backwards, is a stream that was restarted and loses nothing.
+- `Call.AudioLevels` gives the RMS of the last 100 ms of each remote participant. It falls
+  to 0 by itself 100 ms after the last frame has been played. In a 1:1 call the key is
+  `Peer` without its device; a group call lists everybody who is connected.
+- Both keep their last value after the call and add no allocation for a packet.
+
 ### relay — `implemented`
 
 - `WithReceived` reports the size of every packet that the relay connection reads, SCTP's
