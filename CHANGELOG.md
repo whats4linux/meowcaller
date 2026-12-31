@@ -7,6 +7,14 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/call-lifecycle — `implemented`
+
+- An ended call stays ended. An answer that raced with the other side's hang-up could put
+  it back to connecting, where nothing ended it again. `OnStateChange` and `OnEnd` run in
+  order with the call's other callbacks, and the end comes last.
+- A second `Answer` returns an error and sends nothing, also while the first is on its way.
+  An answer that could not be sent may be tried again.
+
 ### engine/call-media — `implemented`
 
 - `Call.MediaStats` counts what a call receives: bytes on the relay connection, over all

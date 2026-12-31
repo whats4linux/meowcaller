@@ -128,6 +128,7 @@ type engineCall struct {
 	groupRawEpoch     []byte
 	groupEpochTxID    uint32
 	hasGroupEpoch     bool
+	accepting         bool // an <accept> is on its way or went out; no other may follow
 	answered          bool // an incoming call's <accept> went out; its media waits for this
 	started           bool
 	cancel            context.CancelFunc // tears down this call's media goroutine
@@ -786,26 +787,39 @@ func (e *engine) answer(c *Call) error {
 		e.mu.Unlock()
 		return fmt.Errorf("meowcaller: unknown call %s", c.id)
 	}
+	if m.accepting {
+		e.mu.Unlock()
+		return errors.New("meowcaller: call is already answered")
+	}
+	m.accepting = true
 	creator, group, video := m.creator, m.group, m.localVideo || m.remoteVideo
 	e.mu.Unlock()
+	var err error
 	if group {
-		// Source of truth: https://github.com/purpshell/meowcaller/blob/676ebee3eca513b5348fab36cae5c560cc791238/datasheets/voip-group-invite-accept.md#L26-L45
-		accept, err := signaling.BuildActiveGroupAccept(c.id, creator, e.nextCallNodeID(), video)
-		if err != nil {
-			return err
-		}
-		if err = e.transmitCallNode(context.Background(), accept); err != nil {
-			return fmt.Errorf("meowcaller: send group accept: %w", err)
-		}
-		c.setPhase(CallPhaseConnecting)
-		e.startAnsweredMedia(c.id, m)
-		return nil
+		err = e.sendGroupAccept(c.id, creator, video)
+	} else {
+		err = e.sendAccept(c.id)
 	}
-	if err := e.sendAccept(c.id); err != nil {
+	if err != nil {
+		e.mu.Lock()
+		m.accepting = false
+		e.mu.Unlock()
 		return err
 	}
 	c.setPhase(CallPhaseConnecting)
 	e.startAnsweredMedia(c.id, m)
+	return nil
+}
+
+func (e *engine) sendGroupAccept(callID string, creator types.JID, video bool) error {
+	// Source of truth: https://github.com/purpshell/meowcaller/blob/676ebee3eca513b5348fab36cae5c560cc791238/datasheets/voip-group-invite-accept.md#L26-L45
+	accept, err := signaling.BuildActiveGroupAccept(callID, creator, e.nextCallNodeID(), video)
+	if err != nil {
+		return err
+	}
+	if err = e.transmitCallNode(context.Background(), accept); err != nil {
+		return fmt.Errorf("meowcaller: send group accept: %w", err)
+	}
 	return nil
 }
 
@@ -1604,9 +1618,12 @@ func (e *engine) finishCall(callID, reason string) {
 		}
 	}
 	call.setPhase(CallPhaseEnded)
-	if fn := call.onEndFn(); fn != nil {
-		fn(reason)
-	}
+	// Queued like the phase, which it has to follow.
+	call.enqueueNotification(func() {
+		if fn := call.onEndFn(); fn != nil {
+			fn(reason)
+		}
+	})
 }
 
 // installCallAckHook injects an "ack" entry into whatsmeow's unexported nodeHandlers map

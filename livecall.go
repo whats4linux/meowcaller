@@ -805,17 +805,24 @@ func (c *Call) onMuteStateFn() func(bool) {
 	return c.onMuteState
 }
 
-// setPhase advances the call's phase and fires OnStateChange (used by the engine).
+// setPhase advances the call's phase and fires OnStateChange (used by the engine). An
+// ended call stays ended, for callbacks too: they run one after the other, and none hears
+// of a phase that the end has overtaken.
 func (c *Call) setPhase(next CallPhase) {
 	c.mu.Lock()
-	if c.phase == next {
+	if c.phase == next || c.phase == CallPhaseEnded {
 		c.mu.Unlock()
 		return
 	}
 	c.phase = next
-	fn := c.onState
 	c.mu.Unlock()
-	if fn != nil {
-		fn(next)
-	}
+	c.enqueueNotification(func() {
+		c.mu.Lock()
+		fn := c.onState
+		overtaken := c.phase == CallPhaseEnded && next != CallPhaseEnded
+		c.mu.Unlock()
+		if fn != nil && !overtaken {
+			fn(next)
+		}
+	})
 }

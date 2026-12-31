@@ -72,6 +72,9 @@ func TestAnswerSeesOneStateOfTheCall(t *testing.T) {
 			t.Errorf("answer %d: %v", i, err)
 			break
 		}
+		eng.mu.Lock()
+		m.accepting = false // one accept is all a call gets
+		eng.mu.Unlock()
 	}
 	close(stop)
 	<-done
