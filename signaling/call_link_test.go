@@ -1,6 +1,7 @@
 package signaling
 
 import (
+	"errors"
 	"testing"
 
 	waBinary "go.mau.fi/whatsmeow/binary"
@@ -116,5 +117,34 @@ func TestWaitingRoomUpdateAndAck(t *testing.T) {
 	}
 	if ack.Attrs["class"] != "call" || ack.Attrs["type"] != "waiting_room_update" {
 		t.Fatalf("ACK = %+v", ack)
+	}
+}
+
+// A refusal says why, whatever was asked of the link. Codes that are none do not refuse.
+func TestCallLinkRefusalKeepsItsCode(t *testing.T) {
+	for request, parse := range map[string]func(*waBinary.Node) error{
+		"link_create": func(node *waBinary.Node) error { _, err := ParseCallLinkCreateAck(node); return err },
+		"link_query":  func(node *waBinary.Node) error { _, err := ParseCallLinkQueryAck(node); return err },
+		"link_join":   func(node *waBinary.Node) error { _, err := ParseCallLinkJoinAck(node); return err },
+	} {
+		for _, code := range []string{"404", "428", "503", "new"} {
+			ack := waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{"class": "call", "type": request, "error": code}}
+			var refused *CallLinkRefusedError
+			if err := parse(&ack); !errors.As(err, &refused) || refused.Code != code || refused.Request != request {
+				t.Errorf("%s %s: %v", request, code, err)
+			}
+		}
+		for _, code := range []string{"", "0", "207"} {
+			ack := waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{"class": "call", "type": request, "error": code}}
+			var refused *CallLinkRefusedError
+			if err := parse(&ack); err == nil || errors.As(err, &refused) {
+				t.Errorf("%s %q without a payload: %v", request, code, err)
+			}
+		}
+		other := waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{"class": "call", "type": "offer", "error": "404"}}
+		var refused *CallLinkRefusedError
+		if err := parse(&other); err == nil || errors.As(err, &refused) {
+			t.Errorf("%s: took the answer to an offer for its own: %v", request, err)
+		}
 	}
 }

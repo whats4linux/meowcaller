@@ -2,6 +2,7 @@ package meowcaller
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"go.mau.fi/whatsmeow"
@@ -10,27 +11,32 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
-// joinWhile joins the call CID by link. early is what arrives before the server's answer,
-// which has a relay.
-func joinWhile(t *testing.T, early func(*engine)) (*engine, *Call) {
+// linkEngine is an engine whose call links are answered with payload. early is what arrives
+// before that answer.
+func linkEngine(t *testing.T, early func(*engine), payload ...waBinary.Node) *engine {
 	t.Helper()
 	eng, _, _ := testGroupEngine("EXISTING")
 	eng.c.wa = whatsmeow.NewClient(&store.Device{LID: types.JID{User: "111", Device: 7, Server: types.HiddenUserServer}}, nil)
 	recordNodes(eng)
 	eng.requestCallNode = func(context.Context, waBinary.Node, string) (*waBinary.Node, error) {
 		early(eng)
-		return &waBinary.Node{
-			Tag: "ack", Attrs: waBinary.Attrs{"class": "call", "type": "link_join"},
-			Content: []waBinary.Node{
-				{Tag: "group_info", Attrs: waBinary.Attrs{
-					"call-id": "CID", "call-creator": creatorJID(), "media": "audio", "transaction-id": "5", "connected-limit": "32",
-				}},
-				{Tag: "relay", Attrs: waBinary.Attrs{"uuid": "U", "participant_uuid": "P", "self_pid": "1"}, Content: []waBinary.Node{
-					{Tag: "key", Content: []byte("key")},
-				}},
-			},
-		}, nil
+		return &waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{"class": "call", "type": "link_join"}, Content: payload}, nil
 	}
+	return eng
+}
+
+// joinWhile joins the call CID by link. early is what arrives before the server's answer,
+// which has a relay.
+func joinWhile(t *testing.T, early func(*engine)) (*engine, *Call) {
+	t.Helper()
+	eng := linkEngine(t, early,
+		waBinary.Node{Tag: "group_info", Attrs: waBinary.Attrs{
+			"call-id": "CID", "call-creator": creatorJID(), "media": "audio", "transaction-id": "5", "connected-limit": "32",
+		}},
+		waBinary.Node{Tag: "relay", Attrs: waBinary.Attrs{"uuid": "U", "participant_uuid": "P", "self_pid": "1"}, Content: []waBinary.Node{
+			{Tag: "key", Content: []byte("key")},
+		}},
+	)
 	call, err := eng.joinPublicCallLink(context.Background(), "TOKEN", CallLinkOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -75,5 +81,28 @@ func TestStaleUpgradeLeavesTheNewCallAlone(t *testing.T) {
 	eng.applyGroupVideoUpgrade(groupCallUpdate{CallID: "CID", AVUpgraded: true}, &Call{})
 	if eng.calls["CID"].groupVideo || len(*sent) != 0 {
 		t.Fatal("the upgrade of another call was applied")
+	}
+}
+
+// A link that is dead can be told from one that lets nobody else in.
+func TestClientTellsWhyALinkWasRefused(t *testing.T) {
+	eng, _, _ := testGroupEngine("EXISTING")
+	eng.c.wa = whatsmeow.NewClient(&store.Device{LID: types.JID{User: "111", Device: 7, Server: types.HiddenUserServer}}, nil)
+	eng.requestCallNode = func(_ context.Context, node waBinary.Node, _ string) (*waBinary.Node, error) {
+		return &waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{"class": "call", "type": node.GetChildren()[0].Tag, "error": "404"}}, nil
+	}
+	const token = "AbCdEfGhIjKlMnOpQr_-12"
+	for name, ask := range map[string]func() error{
+		"create":  func() error { _, err := eng.c.CreateCallLink(t.Context(), CallLinkOptions{}); return err },
+		"preview": func() error { _, err := eng.c.PreviewCallLink(t.Context(), token, CallLinkOptions{}); return err },
+		"join":    func() error { _, err := eng.c.JoinCallLink(t.Context(), token, CallLinkOptions{}); return err },
+	} {
+		var refused *CallLinkRefusedError
+		if err := ask(); !errors.As(err, &refused) || refused.Code != "404" {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if len(eng.calls) != 1 || eng.pendingLinkJoins != 0 {
+		t.Fatalf("%d calls, %d joins after refusals", len(eng.calls), eng.pendingLinkJoins)
 	}
 }

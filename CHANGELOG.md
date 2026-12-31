@@ -7,6 +7,13 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### signaling/call-link — `implemented`
+
+- A call link that the server refuses to create, look up or join gives a
+  `CallLinkRefusedError` with the server's code, 404 for a link that does not exist. The code
+  was dropped and the error spoke of a missing payload.
+- NOT VALIDATED: the codes are those WhatsApp Web knows; no capture shows a refusal.
+
 ### engine/dead-call — `implemented`
 
 - `TestLiveCallStaysUp` and `TestDeadCallEnds` give a call 1.75 s of silence instead of

@@ -389,6 +389,18 @@ func parseWaitingRoomNode(node *waBinary.Node) (*WaitingRoom, error) {
 	return room, nil
 }
 
+// CallLinkRefusedError is the server's refusal to create, look up or join a call link.
+type CallLinkRefusedError struct {
+	Request string // link_create, link_query or link_join
+	// Code as the server gave it. WhatsApp Web knows 400 (bad request), 404 (there is no such
+	// link), 427 (app version), 428 (the call is full), 432 (not compatible) and 503.
+	Code string
+}
+
+func (e *CallLinkRefusedError) Error() string {
+	return "signaling: server refused " + e.Request + ": " + e.Code
+}
+
 func validateCallLinkAckEnvelope(node *waBinary.Node, expectedType string) error {
 	// Source of truth: https://github.com/tulir/whatsmeow/blob/3775fbadf88fdf44ada62ae5c5db5d7cc6f26259/voip/call_link.go#L189-L205
 	if node == nil {
@@ -398,7 +410,13 @@ func validateCallLinkAckEnvelope(node *waBinary.Node, expectedType string) error
 	if node.Tag != "ack" || attrs.String("class") != "call" || attrs.String("type") != expectedType {
 		return fmt.Errorf("signaling: parse %s ACK: unexpected envelope", expectedType)
 	}
-	return nil
+	// Source of truth: https://github.com/vinikjkkj/wa-diff/blob/f8e885925a97eab03de64def34a0896e81dba310/files/WAWebVoipNackHandlers.js#L213-L248
+	switch code := attrs.OptionalString("error"); code {
+	case "", "0", "207":
+		return nil
+	default:
+		return &CallLinkRefusedError{Request: expectedType, Code: code}
+	}
 }
 
 func validateCallLinkAck(node *waBinary.Node, expectedType string) (*waBinary.Node, error) {

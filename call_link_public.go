@@ -7,8 +7,13 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/purpshell/meowcaller/signaling"
 	"go.mau.fi/whatsmeow/types"
 )
+
+// CallLinkRefusedError is the server's refusal of CreateCallLink, PreviewCallLink or
+// JoinCallLink. Code 404 means that there is no such link.
+type CallLinkRefusedError = signaling.CallLinkRefusedError
 
 // CallLinkOptions selects an audio or video call link.
 type CallLinkOptions struct {
