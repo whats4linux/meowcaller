@@ -1403,10 +1403,19 @@ func (e *engine) onCallRaw(callNode *waBinary.Node) bool {
 		if m := e.lookup(callID); m != nil {
 			e.mu.Lock()
 			m.peerMuted = muted
+			group := m.group
 			e.mu.Unlock()
 			if m.call != nil {
 				if fn := m.call.onMuteStateFn(); fn != nil {
 					fn(muted)
+				}
+				sender := groupMuteSender(callNode, callID)
+				switch {
+				case muteState != "0" && muteState != "1":
+				case group && (sender.IsEmpty() || e.isOwnAccount(sender)):
+					e.c.log.Debug().Str("call_id", callID).Msg("mute_v2 of a group call names no other participant")
+				default:
+					m.call.setParticipantMute(group, sender, muted)
 				}
 			}
 		}

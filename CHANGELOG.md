@@ -7,6 +7,17 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/participant-mute — `implemented`
+
+- `Call.OnParticipantMute` reports who muted or unmuted, in 1:1 and group calls. In a
+  group the sender is the participant that the server names next to the call, found in
+  the roster by LID or phone number. Known states are replayed to a new callback, from
+  another goroutine. `OnMuteState` still fires for every `mute_v2`, without a name.
+- A state that arrives before the roster lists its sender is kept. Somebody who leaves
+  muted is reported as not muted, since nothing is known of them when they come back.
+- Not validated: no capture shows a `mute_v2` of a group call. The routing follows the
+  raised hands and screen shares of one, and whatsapp-rust.
+
 ### engine/call-details — `scaffolded`
 
 - `Call.OnParticipantMute`, `Call.AudioLevels` and `Call.MediaStats` exist with their

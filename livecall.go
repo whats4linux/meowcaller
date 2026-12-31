@@ -28,6 +28,8 @@ type Call struct {
 	acceptNotified            bool
 	onMuteState               func(muted bool)
 	onParticipantMute         func(participant types.JID, muted bool)
+	participantMutes          map[types.JID]bool // the last mute_v2 of everybody else
+	reportedMutes             map[types.JID]bool // what onParticipantMute was told of them
 	localMuted                bool
 	muteAnnounced             bool
 	// muteSendMu orders this side's mute_v2 sends, so the initial announcement
@@ -189,10 +191,14 @@ func (c *Call) setGroupState(state GroupCallState) {
 	for i := range stored.Participants {
 		stored.Participants[i].HandRaised = c.handRaises[stored.Participants[i].JID.ToNonAD()]
 	}
+	c.carryParticipantMutes(&stored)
 	c.groupState = &stored
 	callbackGeneration := c.groupCallbackGeneration
-	hasCallback := c.onGroupState != nil
+	hasCallback, hasMuteCallback := c.onGroupState != nil, c.onParticipantMute != nil
 	c.mu.Unlock()
+	if hasMuteCallback {
+		defer c.enqueueNotification(c.reportParticipantMutes)
+	}
 	if !hasCallback {
 		return
 	}
