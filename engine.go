@@ -148,6 +148,8 @@ type engineCall struct {
 	mediaFlowing    bool
 	peerMuted       bool // the peer's last <mute_v2>
 	peerHeld        bool // the peer's last <interruption>
+	sharingScreen   bool // our video carries the screen, as far as the others were told
+	screenShareID   uint32
 
 	// The newest transaction whose group rekey request this device has claimed
 	// to answer.
@@ -348,6 +350,9 @@ func (e *engine) sendVideoFrame(callID string, au []byte, duration time.Duration
 }
 
 func (e *engine) transitionVideo(callID string, transition int) error {
+	if transition == signaling.VideoStateStopped {
+		e.endScreenShare(callID)
+	}
 	e.mu.Lock()
 	m := e.calls[callID]
 	if m == nil || m.call == nil || m.call.State() == CallPhaseEnded {
@@ -444,6 +449,9 @@ func (e *engine) transitionVideo(callID string, transition int) error {
 }
 
 func (e *engine) setVideoEnabled(callID string, enabled bool) error {
+	if !enabled {
+		e.endScreenShare(callID)
+	}
 	e.mu.Lock()
 	m := e.calls[callID]
 	if m == nil || m.call == nil || m.call.State() == CallPhaseEnded {

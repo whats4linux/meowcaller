@@ -7,6 +7,17 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/screen-share — `implemented`
+
+- A screen share of a 1:1 call is announced to the peer, not to the call.
+- `screen_share_id` counts the starts and stops of a call from 1, stops included. Pass nil
+  to `StartScreenShare`; an ID of the caller's is still sent, and counting goes on from it.
+- `StartScreenShare` fails unless the call is active and our video goes out, as the screen
+  takes the place of the camera in it. Before, others were told of a picture that never came.
+- Repeating the state in force sends nothing. A failed announcement leaves the state as it was.
+- A keyframe is asked for at the stop as well, and turning our video off ends the share.
+- Not validated in a real call.
+
 ### engine/hold — `implemented`
 
 - New `Call.OnHold`: who else in the call has put it on hold, by the rules of

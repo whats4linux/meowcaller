@@ -363,12 +363,15 @@ func (c *Call) SetHandRaised(raised bool) error {
 	return c.eng.setHandRaised(c.id, raised)
 }
 
-// StartScreenShare announces a version-2 screen share independently from camera video.
+// StartScreenShare announces that our video carries the screen from now on, in place of the
+// camera. Our video must be on. Leave screenShareID nil: it counts the starts and stops of the
+// call. OnVideoKeyframeRequest asks for a keyframe of the new picture.
 func (c *Call) StartScreenShare(screenShareID *uint32) error {
 	return c.eng.setScreenShare(c.id, true, screenShareID)
 }
 
-// StopScreenShare stops screen sharing without stopping camera video or ending the call.
+// StopScreenShare announces that our video carries the camera again. It stops neither our
+// video nor the call; turning our video off ends a screen share too.
 func (c *Call) StopScreenShare() error {
 	return c.eng.setScreenShare(c.id, false, nil)
 }

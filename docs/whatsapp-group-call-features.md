@@ -59,10 +59,13 @@ Screen sharing is a signaling/source-role change, not an independent media
 sender. In the captured non-dual-stream mode, camera → display → camera uses the
 same primary video SSRC and preserves RTP sequence continuity. A browser should:
 
-1. enable or upgrade video if necessary;
+1. enable or upgrade video if necessary: `StartScreenShare` fails while our video is off;
 2. send `StartScreenShare` before display frames enter `SendVideo`;
-3. switch the local H.264 source and request a fresh IDR;
-4. send `StopScreenShare`, restore the camera source, and request another IDR.
+3. switch the local H.264 source and answer `OnVideoKeyframeRequest` with a fresh IDR;
+4. send `StopScreenShare`, restore the camera source, and send another IDR.
+
+The library counts the starts and stops of a call for `screen_share_id`, so pass nil to
+`StartScreenShare`. Turning our video off ends the share.
 
 Stopping screen share or local video does not hang up the call. Camera and
 remote-video directions remain independent.

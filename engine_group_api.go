@@ -544,49 +544,6 @@ func (e *engine) setHandRaised(callID string, raised bool) error {
 	return nil
 }
 
-func (e *engine) setScreenShare(callID string, active bool, screenShareID *uint32) error {
-	// Source of truth: https://github.com/purpshell/meowcaller/blob/36d54857c74e45ccb08f6444a32d2afa13f20be9/datasheets/group-video-reactions.md#L44-L56
-	if err := e.requireRawCallAdapter(); err != nil {
-		return err
-	}
-	creator, err := e.callControlCreator(callID)
-	if err != nil {
-		return err
-	}
-	state := signaling.ScreenShareStopped
-	if active {
-		state = signaling.ScreenShareStarted
-	}
-	node := signaling.BuildScreenShare(
-		callID,
-		types.NewJID(callID, "call"),
-		creator,
-		e.nextCallNodeID(),
-		state,
-		screenShareID,
-	)
-	if err = e.transmitCallNode(context.Background(), node); err != nil {
-		return err
-	}
-	e.mu.Lock()
-	var call *Call
-	if current := e.calls[callID]; current != nil {
-		call = current.call
-	}
-	participant := e.c.wa.Store.GetLID().ToNonAD()
-	e.mu.Unlock()
-	if call != nil {
-		call.dispatchScreenShare(ScreenShareState{
-			Participant: participant, Active: active, Version: 2,
-			ScreenShareID: valueOrZero(screenShareID), HasScreenShareID: screenShareID != nil,
-		})
-		if active {
-			call.requestVideoKeyframe()
-		}
-	}
-	return nil
-}
-
 func (e *engine) callControlCreator(callID string) (types.JID, error) {
 	// Source of truth: https://github.com/purpshell/meowcaller/blob/699185f41519da3177c17ea6a10f9d4aa48b6941/datasheets/voip-group-call-state.md#L62-L68
 	e.mu.Lock()
