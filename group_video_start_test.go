@@ -147,14 +147,76 @@ func TestUpgradeBySomebodyElseLeavesOurCameraOff(t *testing.T) {
 		"asked no more": func(call *Call) error { _ = call.StartVideo(); return call.StopVideo() },
 	} {
 		eng, call, sent := testEngineWithGroupCall("audio")
+		call.phase = CallPhaseActive
 		if err := prepare(call); err != nil {
 			t.Fatal(err)
 		}
 		*sent = nil
 		call.OnVideoState(func(state VideoState) { t.Errorf("%s: told of %+v", name, state) })
-		eng.onUnknownCallEvent(upgradeNode("5", waBinary.Attrs{"av-upgrader": lid("222222222222222")}))
-		if call.IsSendingVideo() || len(videoStatesOf(t, *sent)) != 0 {
+		for _, transaction := range []string{"5", "6"} { // the second one is no news
+			eng.onUnknownCallEvent(upgradeNode(transaction, waBinary.Attrs{"av-upgrader": lid("222222222222222")}))
+		}
+		if call.IsSendingVideo() {
 			t.Fatalf("%s: our camera is on", name)
+		}
+		states := videoStatesOf(t, *sent)
+		if len(states) != 1 || states[0].AttrGetter().Int("state") != signaling.VideoStateStopped {
+			t.Fatalf("%s: sent %v, want our camera announced as stopped, once", name, states)
+		}
+	}
+}
+
+func TestUpgradeOfACallThatStillRingsIsNotAnswered(t *testing.T) {
+	eng, call, sent := testEngineWithGroupCall("audio")
+	call.phase = CallPhaseRinging
+	eng.onUnknownCallEvent(upgradeNode("5", waBinary.Attrs{"av-upgrader": lid("222222222222222")}))
+	if states := videoStatesOf(t, *sent); len(states) != 0 {
+		t.Fatalf("sent %v ahead of the answer", states)
+	}
+	if !eng.calls["CID"].groupVideo {
+		t.Fatal("the upgrade is forgotten")
+	}
+}
+
+// videoRoster is a roster of a video call that names nobody who upgraded it.
+func videoRoster() *waBinary.Node {
+	node := upgradeNode("5", waBinary.Attrs{"av-upgradable": "1"})
+	node.GetChildren()[0].GetChildren()[0].Attrs["media"] = "video"
+	return node
+}
+
+func TestVideoRosterGrantsAPendingRequest(t *testing.T) {
+	for name, ask := range map[string]func(*Call, *engineCall) error{
+		"of the group call": func(call *Call, _ *engineCall) error { return call.StartVideo() },
+		"of the 1:1 call it was": func(call *Call, m *engineCall) error {
+			m.group, m.from, m.groupUpdate = false, peerJID(), nil
+			return call.StartVideo()
+		},
+	} {
+		eng, call, sent := testEngineWithGroupCall("audio")
+		m := eng.calls["CID"]
+		if err := ask(call, m); err != nil {
+			t.Fatal(err)
+		}
+		*sent = nil
+		eng.onUnknownCallEvent(videoRoster())
+		if active, gated := senderVideoState(m.videoTx); !active || gated {
+			t.Fatalf("%s: sender active %v, gated %v", name, active, gated)
+		}
+		states := videoStatesOf(t, *sent)
+		if len(states) != 1 || states[0].AttrGetter().Int("state") != signaling.VideoStateEnabled {
+			t.Fatalf("%s: sent %v, want our camera announced", name, states)
+		}
+	}
+}
+
+func TestVideoRosterIsNoUpgradeByItself(t *testing.T) {
+	for name, camera := range map[string]bool{"camera off": false, "camera on": true} {
+		eng, call, sent := testEngineWithGroupCall("video")
+		eng.calls["CID"].localVideo = camera
+		eng.onUnknownCallEvent(videoRoster())
+		if call.IsSendingVideo() != camera || len(videoStatesOf(t, *sent)) != 0 {
+			t.Fatalf("%s: camera %v, sent %v", name, call.IsSendingVideo(), *sent)
 		}
 	}
 }

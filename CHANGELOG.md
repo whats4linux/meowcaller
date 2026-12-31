@@ -7,6 +7,15 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/group-video — `implemented`
+
+- A pending request for video is also granted by the roster of a video call that names
+  nobody who upgraded it, as whatsapp-rust reads it. This covers a request made in the 1:1
+  call that has just become a group call.
+- When somebody else upgrades the call, our camera is announced as stopped, once, as it is
+  when we accept the upgrade of a 1:1 call. Nothing is sent while the call still rings.
+- Not validated in a real call.
+
 ### engine/screen-share — `implemented`
 
 - A screen share of a 1:1 call is announced to the peer, not to the call.

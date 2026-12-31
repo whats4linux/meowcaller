@@ -49,31 +49,51 @@ func (e *engine) requestGroupVideo(callID string) error {
 	return fmt.Errorf("meowcaller: request group video: %w", err)
 }
 
-// applyGroupVideoUpgrade notes that a group voice call is a video call from now on. If we
-// asked for it our camera goes on, else it stays off until StartVideo.
-func (e *engine) applyGroupVideoUpgrade(callID string) {
+// applyGroupVideoUpgrade looks whether update makes a voice call a video call: it names who
+// upgraded the call, or is the roster of a video call while we wait for one. If we asked for
+// it our camera goes on, else it stays off until StartVideo.
+func (e *engine) applyGroupVideoUpgrade(update groupCallUpdate) {
 	// Source of truth: https://github.com/vinikjkkj/zapo/blob/f2eb31a59f47ae4dd4c88a98f8442d5a7bc8c328/packages/voip/src/call/WaCallMediaSession.ts#L1220-L1243
-	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/d7a209fb5ec1d67ac2b1a708547f4679f9846924/wacore/src/voip_control/registry.rs#L1499-L1522 (a pending request is granted by the roster, and our camera announced)
+	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/d7a209fb5ec1d67ac2b1a708547f4679f9846924/wacore/src/voip_control/registry.rs#L1499-L1522 (the roster of a video call grants a pending request)
 	// NOT VALIDATED: no capture shows the upgrade of a group call.
 	e.mu.Lock()
-	m := e.calls[callID]
-	if m == nil {
+	m := e.calls[update.CallID]
+	if m == nil || m.call == nil {
 		e.mu.Unlock()
 		return
 	}
-	m.groupVideo = true
-	asked, call := m.localVideo && m.videoGate, m.call
-	if asked {
-		m.group = true
-		m.from = types.NewJID(callID, "call")
-	}
-	e.mu.Unlock()
-	e.c.log.Info().Str("call_id", callID).Bool("asked", asked).Msg("group call became a video call")
-	if !asked || call == nil {
+	asked := m.localVideo && m.videoGate
+	if !update.AVUpgraded && !(asked && update.Media == "video") {
+		e.mu.Unlock()
 		return
 	}
-	if err := e.setVideoEnabled(callID, true); err != nil {
-		e.c.log.Warn().Err(err).Str("call_id", callID).Msg("video enabled announcement failed")
+	news, sayOff := !m.groupVideo, !m.localVideo && m.call.State() == CallPhaseActive
+	m.groupVideo = true
+	if asked {
+		m.group = true
+		m.from = types.NewJID(update.CallID, "call")
+	}
+	call, to, creator := m.call, m.from, m.creator
+	e.mu.Unlock()
+
+	log := e.c.log.With().Str("call_id", update.CallID).Logger()
+	if news {
+		log.Info().Bool("asked", asked).Msg("group call became a video call")
+	}
+	if !asked {
+		if news && sayOff {
+			upright := 0
+			if err := e.transmitCallNode(context.Background(), signaling.BuildVideoStateWithParams(signaling.VideoStateParams{
+				CallID: update.CallID, To: to, CallCreator: creator, WrapperID: e.nextCallNodeID(),
+				State: signaling.VideoStateStopped, DeviceOrientation: &upright,
+			})); err != nil {
+				log.Warn().Err(err).Msg("video stopped announcement failed")
+			}
+		}
+		return
+	}
+	if err := e.setVideoEnabled(update.CallID, true); err != nil {
+		log.Warn().Err(err).Msg("video enabled announcement failed")
 		return
 	}
 	call.requestVideoKeyframe()
