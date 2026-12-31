@@ -11,6 +11,10 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
+// ErrCallLinkJoinEnded means that the call ended while JoinCallLink was joining it. Nothing is
+// left of it, and joining again starts anew.
+var ErrCallLinkJoinEnded = errors.New("meowcaller: call ended before link join completed")
+
 // CallLinkRefusedError is the server's refusal of CreateCallLink, PreviewCallLink or
 // JoinCallLink. Code 404 means that there is no such link.
 type CallLinkRefusedError = signaling.CallLinkRefusedError

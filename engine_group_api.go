@@ -471,7 +471,7 @@ func (e *engine) joinPublicCallLink(
 		for i := range queued {
 			e.releasePendingLinkUpdate(&queued[i])
 		}
-		return nil, errors.New("meowcaller: call ended before link join completed")
+		return nil, ErrCallLinkJoinEnded
 	}
 	m := e.entry(result.CallID)
 	m.call = call

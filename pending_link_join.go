@@ -172,7 +172,7 @@ func (e *engine) replayPendingLinkUpdates(ctx context.Context, m *engineCall, ca
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			return errors.New("meowcaller: call ended before link join completed")
+			return ErrCallLinkJoinEnded
 		}
 		if len(queued) == 0 {
 			m.pendingLinkReplay = false

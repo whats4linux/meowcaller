@@ -3,8 +3,10 @@ package meowcaller
 import (
 	"context"
 	"errors"
+	"io"
 	"testing"
 
+	"github.com/rs/zerolog"
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/store"
@@ -104,5 +106,30 @@ func TestClientTellsWhyALinkWasRefused(t *testing.T) {
 	}
 	if len(eng.calls) != 1 || eng.pendingLinkJoins != 0 {
 		t.Fatalf("%d calls, %d joins after refusals", len(eng.calls), eng.pendingLinkJoins)
+	}
+}
+
+// The call ends before the server's answer, or while what came before the answer is applied.
+func TestLinkJoinOfACallThatEnds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		early  func(*engine)
+		logged string // when the call ends, "" for before the answer
+	}{
+		"before the answer": {early: func(eng *engine) { eng.finishCall("CID", "terminated") }},
+		"after the answer":  {early: func(eng *engine) { eng.onUnknownCallEvent(upgradeNode("5", waBinary.Attrs{})) }, logged: "group update installed"},
+	} {
+		eng := linkEngine(t, tc.early, waBinary.Node{Tag: "group_info", Attrs: waBinary.Attrs{
+			"call-id": "CID", "call-creator": creatorJID(), "media": "audio", "transaction-id": "5", "connected-limit": "32",
+		}})
+		if tc.logged != "" {
+			eng.c.log = zerolog.New(io.Discard).Hook(zerolog.HookFunc(func(_ *zerolog.Event, _ zerolog.Level, msg string) {
+				if msg == tc.logged {
+					eng.finishCall("CID", "terminated")
+				}
+			}))
+		}
+		if _, err := eng.joinPublicCallLink(t.Context(), "TOKEN", CallLinkOptions{}); !errors.Is(err, ErrCallLinkJoinEnded) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

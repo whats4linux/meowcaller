@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/call-link — `implemented`
+
+- `JoinCallLink` returns `ErrCallLinkJoinEnded` if the call ends while it is being joined. The
+  text is as before, so nobody has to match it any more.
+
 ### signaling/call-link — `implemented`
 
 - A call link that the server refuses to create, look up or join gives a
