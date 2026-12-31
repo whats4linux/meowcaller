@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/voice-chat — `implemented`
+
+- A key that the server asks for with the answer to a join is sent even if the context of
+  `JoinVoiceChat` ends right after the accept. The call went on without it before.
+
 ### engine/participant-flags — `implemented`
 
 - A mute or a hold that arrives while a repeated offer replaces the call no longer reads the

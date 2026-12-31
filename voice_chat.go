@@ -381,7 +381,8 @@ func (e *engine) enterVoiceChat(ctx context.Context, m *engineCall) error {
 	}
 	e.mu.Unlock()
 	if rekey {
-		e.answerGroupRekey(ctx, callID, transactionID, m.call)
+		// We are in it: what the server asks for from here on does not depend on ctx.
+		e.answerGroupRekey(context.WithoutCancel(ctx), callID, transactionID, m.call)
 	}
 	e.startAnsweredMedia(callID, m)
 	return nil

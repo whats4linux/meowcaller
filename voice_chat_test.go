@@ -1,16 +1,19 @@
 package meowcaller
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/rs/zerolog"
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/store"
@@ -824,4 +827,35 @@ func TestVoiceChatWatchEnds(t *testing.T) {
 			s.finishCall("CID", "test")
 		}
 	})
+}
+
+// The context is for the join. A key that is asked for with the answer is sent all the same.
+func TestVoiceChatKeyOutlivesTheContext(t *testing.T) {
+	s := newVoiceChatServer(t)
+	var logs bytes.Buffer
+	s.c.log = zerolog.New(&logs)
+	s.onOffer(vcOffer(nil))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.answer = func(_ context.Context, id string) (*waBinary.Node, error) {
+		ack := vcLobbyAck(id, vcSelf)
+		at := ack.GetChildren()[0].Attrs
+		at["rekey"], at["transaction-id"] = "1", "3"
+		return ack, nil
+	}
+	s.sendCallNode = func(_ context.Context, node waBinary.Node) error {
+		s.record(node)
+		if node.GetChildren()[0].Tag == "accept" {
+			cancel()
+		}
+		return nil
+	}
+	if _, err := s.c.JoinVoiceChat(ctx, "CID"); err != nil {
+		t.Fatal(err)
+	}
+	// Nobody else is in it: the fanout gets as far as looking for somebody to send a key to.
+	if !strings.Contains(logs.String(), "group rekey has no remote connected devices") {
+		t.Fatalf("log: %s", logs.String())
+	}
+	s.finishCall("CID", "test")
 }
