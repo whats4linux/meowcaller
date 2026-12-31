@@ -124,6 +124,7 @@ type engineCall struct {
 	rekeyPeer         func(string) error
 	group             bool
 	groupUpdate       *groupCallUpdate
+	inviteRelay       *groupCallRelay // from the answer to an invitation, for the first roster
 	groupReceivers    *participantReceiveRegistry
 	groupRawEpoch     []byte
 	groupEpochTxID    uint32
@@ -1337,6 +1338,11 @@ func (e *engine) onCallAck(ack *waBinary.Node) {
 				Msg("server error ack on a call stanza; keeping the call")
 			return
 		}
+		if e.answersInvite(callID, ack.AttrGetter().OptionalString("id")) {
+			e.c.log.Warn().Str("call_id", callID).Str("error_code", errCode).
+				Msg("server refused an invitation; keeping the call")
+			return
+		}
 		e.c.log.Warn().Str("call_id", callID).Str("error_code", errCode).Msg("call rejected by server")
 		e.finishCall(callID, "server:"+errCode)
 		return
@@ -1354,7 +1360,9 @@ func (e *engine) onCallAck(ack *waBinary.Node) {
 			}
 		}
 		// Source of truth: https://github.com/purpshell/meowcaller/blob/7cb6045001dafd2514f53e85cd8c3e419c13adbe/datasheets/voip-initial-group-call.md#L27-L33
-		e.applyGroupUpdate(groupCallUpdateFromSignaling(*groupUpdate))
+		if update := groupCallUpdateFromSignaling(*groupUpdate); !e.applyInviteAck(update) {
+			e.applyGroupUpdate(update)
+		}
 		return
 	}
 	r := findRelay(ack)

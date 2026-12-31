@@ -72,6 +72,7 @@ type GroupCallParticipant struct {
 	PN    types.JID
 	State string
 	// Error is why the server could not ask this participant into the call, 0 if it could.
+	// It stays until the participant's state changes.
 	Error      uint32
 	HandRaised bool
 	Devices    []GroupCallDevice
@@ -194,6 +195,7 @@ func (c *Call) setGroupState(state GroupCallState) {
 		stored.Participants[i].HandRaised = c.handRaises[stored.Participants[i].JID.ToNonAD()]
 	}
 	c.carryParticipantMutes(&stored)
+	carryParticipantErrors(c.groupState, &stored)
 	c.groupState = &stored
 	callbackGeneration := c.groupCallbackGeneration
 	hasCallback, hasMuteCallback := c.onGroupState != nil, c.onParticipantMute != nil

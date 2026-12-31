@@ -7,6 +7,18 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/group-invite — `implemented`
+
+- Inviting somebody into a 1:1 call leaves the call as it is until the server sends a
+  roster. Its first answer names people without a transaction and without their states; it
+  used to turn the call into a group in which nobody was connected. `GroupState` now shows
+  us and the peer as connected and who was invited, and the relay of the answer is kept
+  for the first roster.
+- An invitation that the server refuses no longer ends the call it was for.
+- `GroupCallParticipant.Error` stays until the participant's state changes. The server
+  says it once, and the next roster used to remove it.
+- Not validated: no capture shows the answer to an invitation into a 1:1 call.
+
 ### engine/call-lifecycle — `implemented`
 
 - An ended call stays ended. An answer that raced with the other side's hang-up could put
