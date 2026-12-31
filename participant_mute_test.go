@@ -305,3 +305,27 @@ func muteReportsDone(call *Call) bool {
 	defer call.notifyMu.Unlock()
 	return done && !call.notifyRunning
 }
+
+// A repeated offer puts another call in the place of the first, at any time.
+func TestParticipantStatesWhileTheCallIsReplaced(t *testing.T) {
+	eng, _, m := activeDirectCall()
+	stanza := func(tag string, attrs waBinary.Attrs) *waBinary.Node {
+		attrs["call-id"], attrs["call-creator"] = "CID", creatorJID()
+		return &waBinary.Node{Tag: "call", Attrs: waBinary.Attrs{"from": peerJID()}, Content: []waBinary.Node{{Tag: tag, Attrs: attrs}}}
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for range 200 {
+			eng.mu.Lock()
+			m.call = &Call{eng: eng, id: "CID", peer: peerJID(), phase: CallPhaseRinging}
+			eng.mu.Unlock()
+		}
+	})
+	wg.Go(func() {
+		for range 200 {
+			eng.onCallRaw(stanza("mute_v2", waBinary.Attrs{"mute-state": "1"}))
+			eng.onCallRaw(stanza("interruption", waBinary.Attrs{"state": "begin"}))
+		}
+	})
+	wg.Wait()
+}

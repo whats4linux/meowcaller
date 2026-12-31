@@ -155,16 +155,26 @@ func rosterIndex(state *GroupCallState, user types.JID) int {
 
 // setSenderFlag records what callNode says of its sender: the peer, or in a group call the
 // participant it names. Another device of our own account says nothing about others.
-func (e *engine) setSenderFlag(m *engineCall, flags *participantFlags, callNode *waBinary.Node, callID string, on bool) {
-	e.mu.Lock()
-	group := m.group
-	e.mu.Unlock()
-	sender := groupSender(callNode, callID)
+func (e *engine) setSenderFlag(call *Call, group bool, flags *participantFlags, callNode *waBinary.Node, on bool) {
+	sender := groupSender(callNode, call.id)
 	if group && (sender.IsEmpty() || e.isOwnAccount(sender)) {
-		e.c.log.Debug().Str("call_id", callID).Msg("stanza of a group call names no other participant")
+		e.c.log.Debug().Str("call_id", call.id).Msg("stanza of a group call names no other participant")
 		return
 	}
-	m.call.setParticipantFlag(flags, group, sender, on)
+	call.setParticipantFlag(flags, group, sender, on)
+}
+
+// notePeer lets note record something in the state of callID, and returns its call, or nil,
+// and whether that is a group call.
+func (e *engine) notePeer(callID string, note func(m *engineCall)) (call *Call, group bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	m := e.calls[callID]
+	if m == nil {
+		return nil, false
+	}
+	note(m)
+	return m.call, m.group
 }
 
 // onInterruption takes an <interruption>: its sender puts the call on hold or comes back.
@@ -174,15 +184,13 @@ func (e *engine) onInterruption(callNode, action *waBinary.Node) {
 	attrs := action.AttrGetter()
 	callID, state := attrs.OptionalString("call-id"), attrs.OptionalString("state")
 	e.c.log.Info().Str("call_id", callID).Str("state", state).Str("type", attrs.OptionalString("type")).Msg("interruption observed")
-	m := e.lookup(callID)
-	if m == nil || m.call == nil || state != "begin" && state != "end" {
+	if state != "begin" && state != "end" {
 		return
 	}
 	held := state == "begin"
-	e.mu.Lock()
-	m.peerHeld = held
-	e.mu.Unlock()
-	e.setSenderFlag(m, &m.call.holds, callNode, callID, held)
+	if call, group := e.notePeer(callID, func(m *engineCall) { m.peerHeld = held }); call != nil {
+		e.setSenderFlag(call, group, &call.holds, callNode, held)
+	}
 }
 
 // groupSender is who announced a state of theirs in the group call callID, or empty if the

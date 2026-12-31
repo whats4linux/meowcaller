@@ -1566,17 +1566,13 @@ func (e *engine) onCallRaw(callNode *waBinary.Node) bool {
 		muteState := mv.String("mute-state")
 		muted := muteState == "1"
 		// whatsmeow surfaces no mute event, so the peer's mute state is read here.
-		if m := e.lookup(callID); m != nil {
-			e.mu.Lock()
-			m.peerMuted = muted
-			e.mu.Unlock()
-			if m.call != nil {
-				if fn := m.call.onMuteStateFn(); fn != nil {
-					fn(muted)
-				}
-				if muteState == "0" || muteState == "1" {
-					e.setSenderFlag(m, &m.call.mutes, callNode, callID, muted)
-				}
+		call, group := e.notePeer(callID, func(m *engineCall) { m.peerMuted = muted })
+		if call != nil {
+			if fn := call.onMuteStateFn(); fn != nil {
+				fn(muted)
+			}
+			if muteState == "0" || muteState == "1" {
+				e.setSenderFlag(call, group, &call.mutes, callNode, muted)
 			}
 		}
 		e.c.log.Debug().

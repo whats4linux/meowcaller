@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/participant-flags — `implemented`
+
+- A mute or a hold that arrives while a repeated offer replaces the call no longer reads the
+  call without its lock.
+
 ### engine/voice-chat — `implemented`
 
 - A joined voice chat whose media starts and fails for want of a usable relay ends with
