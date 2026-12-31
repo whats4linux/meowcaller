@@ -7,6 +7,14 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### signaling/voice-chat — `implemented`
+
+- `VoiceChatMemberHash` and `BuildVoiceChatOffer` start the voice chat of a group with a
+  hash of its members in place of the list, which has room for 32. `BuildLobby` and
+  `ParseLobbyAck` ask to be let into a running voice chat, or who is in it.
+  `ParseVoiceChatOffer` recognizes the offers that tell of one.
+- The hash passes its vector. Nothing else is validated: see `datasheets/voice-chat.md`.
+
 ### engine/participant-mute — `implemented`
 
 - `Call.OnParticipantMute` reports who muted or unmuted, in 1:1 and group calls. In a
