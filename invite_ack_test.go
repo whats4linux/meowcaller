@@ -66,7 +66,7 @@ func TestInviteAckKeepsTheDirectCall(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			eng, call, m := activeDirectCall()
 			sent := recordNodes(eng)
-			call.setParticipantMute(false, types.EmptyJID, true)
+			call.setParticipantFlag(&call.mutes, false, types.EmptyJID, true)
 			eng.onCallAck(inviteAck(nil, users...))
 
 			states := statesOf(t, call)

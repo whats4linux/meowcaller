@@ -245,19 +245,19 @@ func TestParticipantMuteCallbackMayUseTheCall(t *testing.T) {
 func TestParticipantMuteIsBounded(t *testing.T) {
 	eng, call, _ := testGroupEngine("GROUP")
 	callJID := types.NewJID("GROUP", "call")
-	for i := range 3 * maxParticipantMutes {
+	for i := range 3 * maxParticipantFlags {
 		eng.onCallRaw(groupMuteNode("GROUP", "1", callJID, lid(fmt.Sprint(1000+i))))
 	}
 	call.mu.Lock()
-	known := len(call.participantMutes)
+	known := len(call.mutes.states)
 	call.mu.Unlock()
-	if known != maxParticipantMutes {
-		t.Fatalf("%d states kept, want %d", known, maxParticipantMutes)
+	if known != maxParticipantFlags {
+		t.Fatalf("%d states kept, want %d", known, maxParticipantFlags)
 	}
 	eng.onCallRaw(groupMuteNode("GROUP", "0", callJID, lid("1000")))
 	call.mu.Lock()
 	defer call.mu.Unlock()
-	if call.participantMutes[lid("1000")] {
+	if call.mutes.states[lid("1000")] {
 		t.Fatal("a known state no longer changes")
 	}
 }
@@ -298,8 +298,8 @@ func TestParticipantMuteEndsOnTheLastState(t *testing.T) {
 // muteReportsDone tells whether the callback has heard the peer's state and returned.
 func muteReportsDone(call *Call) bool {
 	call.mu.Lock()
-	told, heard := call.reportedMutes[peerJID()]
-	done := heard && told == call.participantMutes[peerJID()]
+	told, heard := call.mutes.told[peerJID()]
+	done := heard && told == call.mutes.states[peerJID()]
 	call.mu.Unlock()
 	call.notifyMu.Lock()
 	defer call.notifyMu.Unlock()

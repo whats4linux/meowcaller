@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/participant-flags — `implemented`
+
+- What `OnParticipantMute` keeps of the participants is no longer tied to microphones, so
+  that other states of theirs can be reported by the same rules. Nothing else changes.
+
 ### engine/group-video — `implemented`
 
 - `StartVideo` works in a group voice call. It asks the server to make it a video call for
