@@ -98,7 +98,7 @@ const maxListedMembers = 31
 type userLookup func(context.Context, []types.JID) (map[types.JID]types.UserInfo, error)
 
 // buildVoiceChatOffer builds the offer for the voice chat of a group of which targets are
-// all the members. This account may be among them or not.
+// all the members. This account may be among them or not. It also returns the others.
 func (e *engine) buildVoiceChatOffer(ctx context.Context, callID string, self, groupJID types.JID, targets []string, video bool) (waBinary.Node, []types.JID, error) {
 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/d7a209fb5ec1d67ac2b1a708547f4679f9846924/src/voip/facade/voice_chat.rs#L36-L73
 	if video {
@@ -107,6 +107,10 @@ func (e *engine) buildVoiceChatOffer(ctx context.Context, callID string, self, g
 	members, err := voiceChatMemberLIDs(ctx, e.c.wa.Store.LIDs, e.c.wa.GetUserInfo, targets)
 	if err != nil {
 		return waBinary.Node{}, nil, err
+	}
+	members = slices.DeleteFunc(members, func(member types.JID) bool { return member == self.ToNonAD() })
+	if len(members) == 0 {
+		return waBinary.Node{}, nil, errors.New("meowcaller: a voice chat needs other members")
 	}
 	hash, err := signaling.VoiceChatMemberHash(append(slices.Clone(members), self))
 	if err != nil {

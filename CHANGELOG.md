@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/voice-chat start — `implemented`
+
+- `Peer` of a voice chat of a large group is never this account. It was if the list of
+  members began with it.
+
 ### engine/voice-chat — `implemented`
 
 - A key that the server asks for with the answer to a join is sent even if the context of

@@ -198,3 +198,20 @@ func TestVoiceChatByGroupID(t *testing.T) {
 		t.Fatalf("hash %v, want %v", got, want)
 	}
 }
+
+// The other side of a voice chat is somebody else, wherever this account is in the list.
+func TestVoiceChatOfALargeGroupIsWithOthers(t *testing.T) {
+	s := newVoiceChatServer(t)
+	targets, lids := vcMembers(40)
+	opts := GroupCallOptions{GroupJID: vcGroup.String(), VoiceChat: true}
+	call, err := s.c.GroupCallWithOptions(t.Context(), append([]string{vcSelf.ToNonAD().String()}, targets...), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if call.Peer() != lids[0] {
+		t.Fatalf("the call is with %s", call.Peer())
+	}
+	if _, err := s.c.GroupCallWithOptions(t.Context(), slices.Repeat([]string{vcSelf.String()}, 40), opts); err == nil {
+		t.Fatal("a voice chat of nobody else was started")
+	}
+}
