@@ -94,7 +94,7 @@ func TestInviteAckGivesWayToTheRoster(t *testing.T) {
 	ack := inviteAck(nil, rosterUser("333", waBinary.Attrs{"error": "487"}))
 	eng.onCallAck(ack)
 	relay := &groupCallRelay{Key: []byte("key"), Tokens: [][]byte{[]byte("token")}}
-	m.inviteRelay = relay
+	m.answerRelay = relay
 
 	update := groupCallUpdate{
 		CallID: "CID", CallCreator: creatorJID(), TransactionID: 1, ConnectedLimit: 32, Media: "audio",
@@ -137,8 +137,8 @@ func TestInviteAckKeepsItsRelay(t *testing.T) {
 	eng, _, m := activeDirectCall()
 	eng.applyInviteAck(groupCallUpdate{CallID: "CID", Media: "audio", Relay: &groupCallRelay{Key: []byte("first")}})
 	eng.applyInviteAck(groupCallUpdate{CallID: "CID", Media: "audio"})
-	if m.inviteRelay == nil || string(m.inviteRelay.Key) != "first" {
-		t.Fatalf("relay %+v, want the one that came", m.inviteRelay)
+	if m.answerRelay == nil || string(m.answerRelay.Key) != "first" {
+		t.Fatalf("relay %+v, want the one that came", m.answerRelay)
 	}
 	for name, update := range map[string]groupCallUpdate{
 		"unknown call": {CallID: "OTHER"}, "a roster": {CallID: "CID", TransactionID: 1, ConnectedLimit: 32},

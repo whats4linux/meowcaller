@@ -73,7 +73,7 @@ func TestAnswerSeesOneStateOfTheCall(t *testing.T) {
 			break
 		}
 		eng.mu.Lock()
-		m.accepting = false // one accept is all a call gets
+		m.acceptSent = false // one accept is all a call gets
 		eng.mu.Unlock()
 	}
 	close(stop)

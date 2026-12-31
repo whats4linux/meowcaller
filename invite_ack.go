@@ -21,7 +21,7 @@ func (e *engine) applyInviteAck(update groupCallUpdate) bool {
 		return false
 	}
 	if update.Relay != nil {
-		m.inviteRelay = cloneGroupCallUpdate(update).Relay
+		m.answerRelay = cloneGroupCallUpdate(update).Relay
 	}
 	call := m.call
 	peer := call.Peer()

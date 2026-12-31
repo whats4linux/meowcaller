@@ -7,6 +7,17 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/upstream-sync — `implemented`
+
+- Merged purpshell/meowcaller main at c1b157f. Imports stay on go.mau.fi/whatsmeow.
+- One accept per call: upstream's `acceptInFlight` and `acceptSent` stay, but `Answer` claims
+  them, so that they hold for group calls as well. A second `Answer` returns an error;
+  upstream returns nil.
+- A relay connection is closed by upstream's `closeRelayWhenDone`, which does all that ours did.
+- The answer to a link join is no roster any more, as upstream has it, but its relay is kept
+  until a group update brings one.
+- An update that waits for a link join to finish also counts for an upgrade to video.
+
 ### docs/group-calls — `implemented`
 
 - The feature page names `OnParticipantMute`, `OnHold` and what `StartVideo` does in a group
@@ -207,6 +218,64 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
   trusts Barback's root key through `WACertPubKey`.
   `TestRedirectSocketReachesLocalServer` covers the redirect; the call tests
   still need `BARBACK_BIN` and have not been run on this change.
+
+### api/waiting-room-controls — `partial`
+
+- Host waiting-room controls now wait up to five seconds for the matching
+  provider acknowledgement. Provider refusals return an error; a missing or
+  unrelated acknowledgement returns an unknown outcome without automatic retry.
+  Focused and full race tests pass.
+- Audio call links use the shipped `/voice/` URL path, and guest link parsing
+  accepts that path. This composes the URL correction also proposed in PR #41;
+  its separate group-update correction is composed below.
+
+### api/call-link-update-order — `partial`
+
+- Retain bounded early group snapshots only during active link joins, then
+  replay the ACK's exact call and creator after installing the public Call.
+  Failed joins clear pending relay credentials, and termination prevents replay.
+  Synthetic ordering, identity, resource-bound and cleanup regressions pass.
+- Media setup rechecks Call ownership when publishing receivers. A direct-to-group
+  transition installs the current roster and epoch before publication. Failed
+  media runs release their startup flag and cancel their own workers so later
+  authority updates can start media again without resetting a replacement Call.
+- Composed the equal-transaction join fix from PR #41. A join ACK no longer
+  installs its partial roster before the following group update can supply
+  device PIDs, relay details and the rekey request. The regression reproduces
+  the lost update on the previous source, and the full race suite passes.
+
+### engine/ended-notification — `implemented`
+
+- An offer-shaped "call ended" notification (`is_call_ended="1"` or a
+  `terminate_reason`, e.g. accepted_elsewhere) for a known inbound 1:1 call
+  whose `<accept>` has not gone out now ends it with that reason (default
+  "ended"), so a call answered or declined on another device stops ringing. It
+  runs before the stale-offer filter and the offer gate, which would swallow
+  it; outbound, group and accepted calls keep the old ignore.
+- `sendAccept` sends at most once per call: a second Answer after the accept
+  went out sends nothing, one during the send gets an error (it used to send
+  again, re-entering without bound). An ended notification during the send
+  still ends the call, and `setPhase` never leaves Ended, so Answer cannot move
+  a call that ended meanwhile back to Connecting.
+
+### engine/relay-close — `implemented`
+
+- A call's relay connection closes as soon as the call's media context ends
+  (`closeRelayWhenDone`), not only when `runMedia` returns: a receive blocked
+  on a relay that went quiet after the peer hung up no longer holds the
+  connection open. `relayLink.Close` is idempotent, so the group relay
+  migration's own close and the release never close the channel twice.
+
+### engine/relaylatency — `implemented`
+
+- An inbound 1:1 call answers the caller's relaylatency with one entry for the
+  relay its own media joins (the `getMediaRelayEndpoint` choice, with the
+  offer's `c2r_rtt` or 40 ms), once per call; a failed send is retried on the
+  caller's next round. It used to echo the caller's entries back, reporting the
+  caller's relays as the callee's own: when the caller sat on a relay the callee
+  did not join, the call connected with no audio. Group calls keep the echo.
+- A cross-region entry (`xlatency`) is read as such and echoed as `xlatency`
+  (`RelayLatencyParams.CrossRegion`); it used to go back as a 0 ms `latency`.
 
 ### signaling/group — `implemented`
 
