@@ -771,3 +771,57 @@ func TestVoiceChatUpdateCompletesTheLobby(t *testing.T) {
 	}
 	s.finishCall("CID", "test")
 }
+
+// Media started, failed for want of a usable relay address and may start again. If it does
+// not, the call ends like one whose media never started.
+func TestJoinedVoiceChatLosesItsStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newVoiceChatServer(t)
+		s.onOffer(vcOffer(nil))
+		call, err := s.c.JoinVoiceChat(t.Context(), "CID")
+		if err != nil {
+			t.Fatal(err)
+		}
+		started := func(yes bool) {
+			s.engine.mu.Lock()
+			defer s.engine.mu.Unlock()
+			s.calls["CID"].started = yes
+		}
+		started(true)
+		time.Sleep(voiceChatMediaTick + time.Second)
+		started(false)
+		time.Sleep(voiceChatMediaLooks * voiceChatMediaTick)
+		synctest.Wait()
+		if call.State() != CallPhaseEnded {
+			t.Fatal("it stays connecting for ever")
+		}
+		s.wantActions(t, "lobby", "preaccept", "accept", "terminate")
+	})
+}
+
+// The watch for media ends with the call, and with the first sound.
+func TestVoiceChatWatchEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newVoiceChatServer(t)
+		s.onOffer(vcOffer(nil))
+		for name, end := range map[string]func(*Call){
+			"call over": func(call *Call) { _ = call.Hangup() },
+			"active": func(call *Call) {
+				call.setPhase(CallPhaseActive)
+				time.Sleep(voiceChatMediaTick)
+				synctest.Wait()
+			},
+		} {
+			call, err := s.c.JoinVoiceChat(t.Context(), "CID")
+			if err != nil {
+				t.Fatal(err)
+			}
+			watch := s.lookup("CID").join.watch
+			end(call)
+			if watch.Stop() {
+				t.Errorf("%s: the watch still runs", name)
+			}
+			s.finishCall("CID", "test")
+		}
+	})
+}

@@ -56,6 +56,7 @@ type voiceChatJoin struct {
 	invited     bool               // somebody rang us meanwhile: no need of the lobby
 	acceptID    string             // stanza ID of our <accept>
 	refused     string             // the server's code for that accept
+	watch       *time.Timer        // the next look of watchVoiceChatMedia
 }
 
 // JoinVoiceChat joins the running voice chat callID of a group without being rung by
@@ -463,25 +464,30 @@ func (e *engine) takeVoiceChatOffer(m *engineCall, invited bool, roster *groupCa
 }
 
 // watchVoiceChatMedia ends a joined voice chat that has people in it but never gets the
-// relay or the key it needs. silent counts the looks in a row that found it so.
+// relay or the key it needs. It looks until the call is active, as media that has started may
+// fail and wait for a better relay. silent counts the looks in a row that found nothing.
 func (e *engine) watchVoiceChatMedia(m *engineCall, silent int) {
 	// ASSUMPTION: whoever is in it, or the server, gives us both within seconds.
 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/d7a209fb5ec1d67ac2b1a708547f4679f9846924/src/voip/facade.rs#L2622
-	time.AfterFunc(voiceChatMediaTick, func() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.calls[m.call.id] != m || m.call.State() == CallPhaseActive {
+		return
+	}
+	m.join.watch = time.AfterFunc(voiceChatMediaTick, func() {
 		e.mu.Lock()
-		waiting := e.calls[m.call.id] == m && !m.started
-		if silent++; !othersInVoiceChat(m) {
-			silent = 0
-		}
+		waiting := e.calls[m.call.id] == m && !m.started && othersInVoiceChat(m)
 		e.mu.Unlock()
-		switch {
-		case !waiting:
-		case silent < voiceChatMediaLooks:
-			e.watchVoiceChatMedia(m, silent)
-		default:
-			e.c.log.Warn().Str("call_id", m.call.id).Msg("joined voice chat got no media; leaving it")
-			e.leaveVoiceChat(m, "join_timeout")
+		looks := 0
+		if waiting {
+			looks = silent + 1
 		}
+		if looks < voiceChatMediaLooks {
+			e.watchVoiceChatMedia(m, looks)
+			return
+		}
+		e.c.log.Warn().Str("call_id", m.call.id).Msg("joined voice chat got no media; leaving it")
+		e.leaveVoiceChat(m, "join_timeout")
 	})
 }
 

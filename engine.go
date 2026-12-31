@@ -1751,6 +1751,9 @@ func (e *engine) finishCallFor(callID, reason string, expected *Call) bool {
 		receivers = m.groupReceivers
 		m.groupReceivers = nil
 		call = m.call
+		if m.join != nil && m.join.watch != nil {
+			m.join.watch.Stop()
+		}
 	}
 	e.mu.Unlock()
 	if m != nil && m.join != nil {

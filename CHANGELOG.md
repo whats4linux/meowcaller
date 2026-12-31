@@ -9,6 +9,13 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ### engine/voice-chat — `implemented`
 
+- A joined voice chat whose media starts and fails for want of a usable relay ends with
+  `join_timeout` too. The watch stopped as soon as media had started, and since upstream such
+  a start may be taken back, so the call stayed connecting. The watch now lasts until the
+  call is active, and its timer stops with the call.
+
+### engine/voice-chat — `implemented`
+
 - The roster in the answer to a join gives way to the group update of the same transaction,
   as with call links. That update used to be ignored, and with it whoever only it named, so
   that they were neither shown nor heard. The answer still counts until then, its relay for
