@@ -7,6 +7,12 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/dead-call — `implemented`
+
+- `TestLiveCallStaysUp` and `TestDeadCallEnds` give a call 1.75 s of silence instead of
+  0.35 s. SCTP makes up for a missed packet after 1 s at the earliest, so a live call could
+  end in the test. The limit of real calls, 35 s, is far above that and stays.
+
 ### docs/voice-chat — `implemented`
 
 - The feature page shows how to start, look into and join the voice chat of a group. The

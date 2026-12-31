@@ -180,12 +180,16 @@ func waitForMedia(t *testing.T, r *quietRelay) {
 	}
 }
 
+// liveTick makes silenceTicks last 1.75 s. A packet that SCTP misses is made up for after its
+// shortest timeout, 1 s, and until then a live call may be silent.
+const liveTick = 50 * time.Millisecond
+
 // callOverRelay is an answered incoming call whose media runs over socket and r.
 func callOverRelay(t *testing.T, r *quietRelay, socket *lossySocket, muted bool) (eng *engine, call *Call, tags <-chan string, ended <-chan string) {
 	t.Helper()
 	eng, call = ringingCallWithKey()
 	eng.c.mediaPacketConn = func(*net.UDPAddr) (net.PacketConn, error) { return socket, nil }
-	eng.silenceTick = 10 * time.Millisecond
+	eng.silenceTick = liveTick
 	tags = sentTags(eng)
 	reasons := make(chan string, 8)
 	call.OnEnd(func(reason string) { reasons <- reason })
@@ -214,6 +218,7 @@ func TestDeadCallEnds(t *testing.T) {
 		{"peer gone", relayAnswers, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			r, socket := newQuietRelay(t, tc.mode), newLossySocket(t)
 			_, _, tags, ended := callOverRelay(t, r, socket, tc.muted)
 			waitForMedia(t, r)
@@ -229,7 +234,7 @@ func TestDeadCallEnds(t *testing.T) {
 }
 
 // TestLiveCallStaysUp leaves a call alone whose peer sends audio, or only reports,
-// or is muted and sends nothing, for far longer than the limit. A relay that only
+// or is muted and sends nothing, for twice the limit. A relay that only
 // acknowledges our packets is still there. Once the peer is just gone, the call ends.
 func TestLiveCallStaysUp(t *testing.T) {
 	for _, tc := range []struct {
@@ -243,12 +248,13 @@ func TestLiveCallStaysUp(t *testing.T) {
 		{"muted, and no pong", relaySilent, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			r := newQuietRelay(t, tc.mode)
 			eng, call, _, ended := callOverRelay(t, r, newLossySocket(t), tc.muted)
 			select {
 			case reason := <-ended:
 				t.Fatalf("ended with %q", reason)
-			case <-time.After(5 * silenceTicks * eng.silenceTick):
+			case <-time.After(2 * silenceTicks * eng.silenceTick):
 			}
 			r.mode.Store(relayAnswers)
 			eng.onCallRaw(muteNode(call.ID(), "0"))
