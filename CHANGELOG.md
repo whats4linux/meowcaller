@@ -9,6 +9,12 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ### engine/waiting-room — `implemented`
 
+- `TestWaitingRoomHeartbeatEndsJoinAfterRepeatedFailures` waits for `OnEnd`. It looked at the
+  reason as soon as the call had ended, which is just before the callback, and failed now and
+  then.
+
+### engine/waiting-room — `implemented`
+
 - `WaitingRoomState.InWaitingRoom` ends with the admission, and `OnWaitingRoomState` says so.
   It stayed true once the room had sent an update, whose transaction the admission repeated.
   An update that is stored just after the admission does not bring it back.

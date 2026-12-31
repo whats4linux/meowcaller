@@ -3,7 +3,6 @@ package meowcaller
 import (
 	"context"
 	"errors"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -35,25 +34,13 @@ func TestWaitingRoomHeartbeatEndsJoinAfterRepeatedFailures(t *testing.T) {
 		}
 		return nil
 	}
-	var mu sync.Mutex
-	var reason string
-	call.OnEnd(func(r string) { mu.Lock(); reason = r; mu.Unlock() })
+	ended := make(chan string, 1)
+	call.OnEnd(func(reason string) { ended <- reason })
 
 	eng.startWaitingRoomHeartbeat("CID")
-	deadline := time.Now().Add(2 * time.Second)
-	for call.State() != CallPhaseEnded {
-		if time.Now().After(deadline) {
-			t.Fatalf("call still %d after %d failed heartbeats", call.State(), sends.Load())
-		}
-		time.Sleep(time.Millisecond)
-	}
+	waitFor(t, "end reason", ended, "waiting_room_heartbeat_failed")
 	if got := sends.Load(); got != waitingRoomHeartbeatMaxFailures {
 		t.Fatalf("sent %d heartbeats before ending, want %d", got, waitingRoomHeartbeatMaxFailures)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if reason != "waiting_room_heartbeat_failed" {
-		t.Fatalf("end reason = %q", reason)
 	}
 }
 
