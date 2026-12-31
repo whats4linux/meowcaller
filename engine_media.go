@@ -1287,6 +1287,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 			e.c.diag.Emit("meta", map[string]any{"event": "first_rtp_in", "call_id": callID})
 			if call != nil {
 				call.setPhase(CallPhaseActive)
+				go e.announceMuteToGroup(callID, call)
 				if fn := call.onReadyFn(); fn != nil {
 					fn()
 				}

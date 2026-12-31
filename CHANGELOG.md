@@ -7,6 +7,15 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/group-mute — `implemented`
+
+- A group call hears whether our microphone is muted once the call is active, and again
+  when somebody joins it. Only `SetMuted` used to say so, so nobody knew about a call that
+  began muted, and newcomers never did.
+- A `mute_v2` with `request-state` asks us to mute. It is no longer taken for the state of
+  whoever sent it, which reported them as not muted.
+- Not validated: the announcements follow zapo; no capture shows them.
+
 ### engine/group-invite — `implemented`
 
 - Inviting somebody into a 1:1 call leaves the call as it is until the server sends a

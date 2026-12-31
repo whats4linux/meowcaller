@@ -215,6 +215,7 @@ func (e *engine) applyGroupUpdate(update groupCallUpdate) bool {
 		stored.Relay = m.inviteRelay
 	}
 	m.inviteRelay = nil
+	joined := e.somebodyJoined(m.groupUpdate, stored)
 	m.group = true
 	m.groupUpdate = &stored
 	if !update.CallCreator.IsEmpty() {
@@ -244,6 +245,9 @@ func (e *engine) applyGroupUpdate(update groupCallUpdate) bool {
 			}
 		}
 		call.setGroupState(groupCallStateFromUpdate(stored))
+		if joined {
+			e.announceMuteToGroup(update.CallID, call)
+		}
 	}
 	if stored.Relay != nil {
 		e.nudgeGroupRelay(update.CallID)

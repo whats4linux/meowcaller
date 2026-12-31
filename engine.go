@@ -950,6 +950,51 @@ func (e *engine) announceInitialMuteState(callID string, call *Call) {
 	}
 }
 
+// announceMuteToGroup tells everybody in a group call that is on whether our microphone is
+// muted. Nobody else says so: those who join later have to be told again.
+func (e *engine) announceMuteToGroup(callID string, call *Call) {
+	// Source of truth: https://github.com/vinikjkkj/zapo/blob/f2eb31a59f47ae4dd4c88a98f8442d5a7bc8c328/packages/voip/src/call/WaCallAnnouncements.ts#L90-L98
+	// Source of truth: https://github.com/vinikjkkj/zapo/blob/f2eb31a59f47ae4dd4c88a98f8442d5a7bc8c328/packages/voip/src/call/WaCallAnnouncements.ts#L292-L302
+	if call == nil || call.State() != CallPhaseActive {
+		return
+	}
+	e.mu.Lock()
+	m := e.calls[callID]
+	group := m != nil && m.group
+	e.mu.Unlock()
+	if !group || (e.c.wa != nil && e2ehook.InitialMuteAnnouncementSkipped(e.c.wa)) {
+		return
+	}
+	call.muteSendMu.Lock()
+	defer call.muteSendMu.Unlock()
+	muted, _ := call.claimInitialMuteAnnouncement()
+	if err := e.sendMuteState(callID, muted); err != nil {
+		e.c.log.Warn().Err(err).Str("call_id", callID).Msg("group mute_v2 announcement failed")
+	}
+}
+
+// somebodyJoined reports whether an update connects somebody else who was not connected.
+func (e *engine) somebodyJoined(before *groupCallUpdate, after groupCallUpdate) bool {
+	// Source of truth: https://github.com/vinikjkkj/zapo/blob/f2eb31a59f47ae4dd4c88a98f8442d5a7bc8c328/packages/voip/src/call/WaGroupRoster.ts#L201-L220
+	connected := make(map[types.JID]struct{})
+	if before != nil {
+		for _, participant := range before.Participants {
+			if participant.State == participantStateConnected {
+				connected[participant.JID.ToNonAD()] = struct{}{}
+			}
+		}
+	}
+	for _, participant := range after.Participants {
+		if participant.State != participantStateConnected || e.isOwnAccount(participant.JID) {
+			continue
+		}
+		if _, was := connected[participant.JID.ToNonAD()]; !was {
+			return true
+		}
+	}
+	return false
+}
+
 // markMediaFlowing records that an outgoing call's first RTP went out and
 // announces the initial mute state when the peer has already preaccepted.
 func (e *engine) markMediaFlowing(callID string, call *Call) {
@@ -1417,6 +1462,13 @@ func (e *engine) onCallRaw(callNode *waBinary.Node) bool {
 		mv := kids[0].AttrGetter()
 		callID := mv.String("call-id")
 		if callID == "" {
+			return false
+		}
+		if requested := mv.OptionalString("request-state"); requested != "" {
+			// Source of truth: https://github.com/vinikjkkj/zapo/blob/f2eb31a59f47ae4dd4c88a98f8442d5a7bc8c328/packages/voip/src/signaling/in-call.ts#L40-L66
+			// Somebody asks us to mute. That is no state of theirs, and following it is up
+			// to the application.
+			e.c.log.Debug().Str("call_id", callID).Str("request_state", requested).Msg("mute requested")
 			return false
 		}
 		muteState := mv.String("mute-state")
