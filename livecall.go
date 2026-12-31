@@ -27,6 +27,7 @@ type Call struct {
 	peerAccepted              bool
 	acceptNotified            bool
 	onMuteState               func(muted bool)
+	onParticipantMute         func(participant types.JID, muted bool)
 	localMuted                bool
 	muteAnnounced             bool
 	// muteSendMu orders this side's mute_v2 sends, so the initial announcement

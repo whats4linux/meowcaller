@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/call-details — `scaffolded`
+
+- `Call.OnParticipantMute`, `Call.AudioLevels` and `Call.MediaStats` exist with their
+  final signatures. They answer as if nothing had arrived yet.
+
 ### engine — `implemented`
 
 - A group call whose offer the server answers with status 207 goes on. 207 says that the
