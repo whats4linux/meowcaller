@@ -30,6 +30,15 @@ func (c *Call) OnParticipantMute(fn func(participant types.JID, muted bool)) {
 	c.onParticipantFlags(&c.mutes, fn)
 }
 
+// OnHold registers a callback for anybody else putting the call on hold, as a phone does
+// when a cellular call comes in: true while they hold it. It names and replays participants
+// like OnParticipantMute.
+//
+// NOT VALIDATED: read from other clients' code; no capture shows a hold.
+func (c *Call) OnHold(fn func(participant types.JID, held bool)) {
+	c.onParticipantFlags(&c.holds, fn)
+}
+
 func (c *Call) onParticipantFlags(flags *participantFlags, fn func(types.JID, bool)) {
 	c.mu.Lock()
 	flags.fn = fn
@@ -144,11 +153,44 @@ func rosterIndex(state *GroupCallState, user types.JID) int {
 	return -1
 }
 
+// setSenderFlag records what callNode says of its sender: the peer, or in a group call the
+// participant it names. Another device of our own account says nothing about others.
+func (e *engine) setSenderFlag(m *engineCall, flags *participantFlags, callNode *waBinary.Node, callID string, on bool) {
+	e.mu.Lock()
+	group := m.group
+	e.mu.Unlock()
+	sender := groupSender(callNode, callID)
+	if group && (sender.IsEmpty() || e.isOwnAccount(sender)) {
+		e.c.log.Debug().Str("call_id", callID).Msg("stanza of a group call names no other participant")
+		return
+	}
+	m.call.setParticipantFlag(flags, group, sender, on)
+}
+
+// onInterruption takes an <interruption>: its sender puts the call on hold or comes back.
+func (e *engine) onInterruption(callNode, action *waBinary.Node) {
+	// Source of truth: https://github.com/Auties00/Cobalt/blob/cb9fbf172507626948fbc3611d0a6fb00bb3a0f1/modules/lib/src/main/java/com/github/auties00/cobalt/calls/signaling/incall/InterruptionStanza.java#L12-L60
+	// NOT VALIDATED: read from other clients' code; no capture shows one, nor what its types mean.
+	attrs := action.AttrGetter()
+	callID, state := attrs.OptionalString("call-id"), attrs.OptionalString("state")
+	e.c.log.Info().Str("call_id", callID).Str("state", state).Str("type", attrs.OptionalString("type")).Msg("interruption observed")
+	m := e.lookup(callID)
+	if m == nil || m.call == nil || state != "begin" && state != "end" {
+		return
+	}
+	held := state == "begin"
+	e.mu.Lock()
+	m.peerHeld = held
+	e.mu.Unlock()
+	e.setSenderFlag(m, &m.call.holds, callNode, callID, held)
+}
+
 // groupSender is who announced a state of theirs in the group call callID, or empty if the
 // stanza does not say. Only the call itself speaks for its participants.
 //
-// NOT VALIDATED: no capture shows a mute_v2 of a group call. It is read like the raised
-// hands and screen shares of one, which come from the call and name a participant.
+// NOT VALIDATED: no capture shows a mute_v2 or an interruption of a group call. They are
+// read like the raised hands and screen shares of one, which come from the call and name a
+// participant.
 func groupSender(callNode *waBinary.Node, callID string) types.JID {
 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/d7a209fb5ec1d67ac2b1a708547f4679f9846924/src/voip/direct_ingress.rs#L474-L484
 	attrs := callNode.AttrGetter()

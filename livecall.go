@@ -16,20 +16,20 @@ type Call struct {
 	id   string
 	peer types.JID
 
-	mu                        sync.Mutex
-	phase                     CallPhase
-	player                    *Player
-	sink                      AudioSink
-	onReady                   func()
-	onEnd                     func(reason string)
-	onState                   func(CallPhase)
-	onPeerAccept              func()
-	peerAccepted              bool
-	acceptNotified            bool
-	onMuteState               func(muted bool)
-	mutes                     participantFlags
-	localMuted                bool
-	muteAnnounced             bool
+	mu             sync.Mutex
+	phase          CallPhase
+	player         *Player
+	sink           AudioSink
+	onReady        func()
+	onEnd          func(reason string)
+	onState        func(CallPhase)
+	onPeerAccept   func()
+	peerAccepted   bool
+	acceptNotified bool
+	onMuteState    func(muted bool)
+	mutes, holds   participantFlags
+	localMuted     bool
+	muteAnnounced  bool
 	// muteSendMu orders this side's mute_v2 sends, so the initial announcement
 	// cannot overtake a later SetMuted on the wire.
 	muteSendMu                sync.Mutex
@@ -53,7 +53,7 @@ type Call struct {
 	onScreenShare             func(ScreenShareState)
 	screenShares              map[types.JID]ScreenShareState
 	// media has a lock of its own, to be taken after mu.
-	media                     callMedia
+	media callMedia
 }
 
 // GroupCallState is a sanitized group-call roster. Transaction zero may contain
@@ -193,14 +193,16 @@ func (c *Call) setGroupState(state GroupCallState) {
 		stored.Participants[i].HandRaised = c.handRaises[stored.Participants[i].JID.ToNonAD()]
 	}
 	c.carryParticipantFlags(&c.mutes, &stored)
+	c.carryParticipantFlags(&c.holds, &stored)
 	carryParticipantErrors(c.groupState, &stored)
 	c.groupState = &stored
 	callbackGeneration := c.groupCallbackGeneration
-	hasCallback, hasMuteCallback := c.onGroupState != nil, c.mutes.fn != nil
+	hasCallback := c.onGroupState != nil
 	c.mu.Unlock()
-	if hasMuteCallback {
-		defer c.enqueueNotification(func() { c.reportParticipantFlags(&c.mutes) })
-	}
+	defer c.enqueueNotification(func() {
+		c.reportParticipantFlags(&c.mutes)
+		c.reportParticipantFlags(&c.holds)
+	})
 	if !hasCallback {
 		return
 	}

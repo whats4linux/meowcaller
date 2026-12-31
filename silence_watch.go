@@ -52,11 +52,12 @@ func (w *silenceWatch) tick(relayRx, peerRx uint64, peerMuted bool) error {
 }
 
 // silenceMatters reports whether a silent callID is a dead call, and whether its peer
-// is muted. Only an answered 1:1 call counts: a peer that still rings sends nothing,
+// is muted or holds the call. Only an answered 1:1 call counts: a peer that still rings sends nothing,
 // and in a group we may be alone.
 //
 // NOT VALIDATED: no capture shows what a muted phone sends, so its silence is taken
-// as normal. Nor does one show a phone that put the call on hold.
+// as normal. Nor does one show a phone that put the call on hold; if it does not say so
+// with an <interruption>, the call still counts as dead.
 func (e *engine) silenceMatters(callID string) (watched, peerMuted bool) {
 	e.mu.Lock()
 	m := e.calls[callID]
@@ -64,7 +65,7 @@ func (e *engine) silenceMatters(callID string) (watched, peerMuted bool) {
 		e.mu.Unlock()
 		return false, false
 	}
-	call, answered, peerMuted := m.call, m.answered, m.peerMuted
+	call, answered, peerMuted := m.call, m.answered, m.peerMuted || m.peerHeld
 	outgoing := m.direction == CallDirectionOutgoing
 	e.mu.Unlock()
 	if outgoing {

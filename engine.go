@@ -147,6 +147,7 @@ type engineCall struct {
 	peerPreaccepted bool
 	mediaFlowing    bool
 	peerMuted       bool // the peer's last <mute_v2>
+	peerHeld        bool // the peer's last <interruption>
 
 	// The newest transaction whose group rekey request this device has claimed
 	// to answer.
@@ -1479,19 +1480,13 @@ func (e *engine) onCallRaw(callNode *waBinary.Node) bool {
 		if m := e.lookup(callID); m != nil {
 			e.mu.Lock()
 			m.peerMuted = muted
-			group := m.group
 			e.mu.Unlock()
 			if m.call != nil {
 				if fn := m.call.onMuteStateFn(); fn != nil {
 					fn(muted)
 				}
-				sender := groupSender(callNode, callID)
-				switch {
-				case muteState != "0" && muteState != "1":
-				case group && (sender.IsEmpty() || e.isOwnAccount(sender)):
-					e.c.log.Debug().Str("call_id", callID).Msg("mute_v2 of a group call names no other participant")
-				default:
-					m.call.setParticipantFlag(&m.call.mutes, group, sender, muted)
+				if muteState == "0" || muteState == "1" {
+					e.setSenderFlag(m, &m.call.mutes, callNode, callID, muted)
 				}
 			}
 		}
@@ -1500,6 +1495,9 @@ func (e *engine) onCallRaw(callNode *waBinary.Node) bool {
 			Str("mute_state", muteState).
 			Bool("muted", muted).
 			Msg("mute_v2 observed")
+		return false
+	case "interruption":
+		e.onInterruption(callNode, &kids[0])
 		return false
 	case "video":
 		// Acknowledge the <video> stanza with type="video" — the mid-call video-upgrade

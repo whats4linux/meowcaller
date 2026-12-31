@@ -7,6 +7,14 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/hold — `implemented`
+
+- New `Call.OnHold`: who else in the call has put it on hold, by the rules of
+  `OnParticipantMute`. Every `<interruption>` is logged with its type, as nobody knows what
+  the types mean.
+- A peer that holds the call may be silent: the call no longer counts as dead for it.
+- Not validated: read from the code of other clients; no capture shows a hold.
+
 ### engine/participant-flags — `implemented`
 
 - What `OnParticipantMute` keeps of the participants is no longer tied to microphones, so
