@@ -250,6 +250,9 @@ func groupCallStateFromUpdate(update groupCallUpdate) GroupCallState {
 			Devices: devices,
 		}
 	}
+	if update.Preliminary {
+		state.TransactionID = 0 // nothing that has one is older
+	}
 	return state
 }
 

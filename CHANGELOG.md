@@ -9,6 +9,13 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ### engine/voice-chat — `implemented`
 
+- The roster in the answer to a join gives way to the group update of the same transaction,
+  as with call links. That update used to be ignored, and with it whoever only it named, so
+  that they were neither shown nor heard. The answer still counts until then, its relay for
+  as long as no update brings one.
+
+### engine/voice-chat — `implemented`
+
 - `Answer` of a joined voice chat returns an error, as of any call that is answered. The join
   has accepted it already, and a second accept went out.
 

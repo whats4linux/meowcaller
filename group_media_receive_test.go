@@ -1427,3 +1427,52 @@ func TestParticipantReceiveRegistryDepartureWaitsForInFlightDecode(t *testing.T)
 		t.Fatal("departed participant produced audio after pruning completed")
 	}
 }
+
+// Media can start on the roster in the answer to a join. The group update of the same
+// transaction still counts, for media that is about to start as well, and only once.
+func TestPreliminaryRosterGivesWay(t *testing.T) {
+	rawKey := iota32()
+	self, peer := mediaTestJID("111111111111111", 14), mediaTestJID("222222222222222", 0)
+	added, pending := mediaTestJID("333333333333333", 43), mediaTestJID("444444444444444", 63)
+	registry, err := newParticipantReceiveRegistry("CID", rawKey, self.String(), peer.String(), func() participantAudioDecoder {
+		return &recordingParticipantDecoder{}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer registry.clear()
+	hears := func(who types.JID) bool {
+		packet, _ := protectRawParticipantAudio(t, rawKey, who, []byte{1})
+		_, ok := registry.DecodeAudio(packet)
+		return ok
+	}
+	preliminary := mediaTestGroupUpdate(self, peer, added, pending, 17, false)
+	preliminary.Preliminary = true
+	if err = registry.ApplyGroupUpdate(preliminary); err != nil {
+		t.Fatal(err)
+	}
+	if err = registry.ApplyGroupRawEpoch(17, rawKey); err != nil {
+		t.Fatal(err)
+	}
+	if !hears(peer) || hears(added) {
+		t.Fatal("the preliminary roster is not in force")
+	}
+	update := mediaTestGroupUpdate(self, peer, added, pending, 17, true)
+	if err = registry.ApplyGroupUpdate(update); err != nil || !hears(added) {
+		t.Fatalf("the update is ignored: %v", err)
+	}
+	for name, late := range map[string]groupCallUpdate{
+		"the answer once more": preliminary, "the same transaction": mediaTestGroupUpdate(self, peer, added, pending, 17, false),
+	} {
+		if err = registry.ApplyGroupUpdate(late); err != nil || !hears(added) {
+			t.Fatalf("%s took the place of the update: %v", name, err)
+		}
+	}
+
+	eng, call, _ := testGroupEngine("CID")
+	m := eng.calls["CID"]
+	m.groupUpdate, m.groupEpochTxID = &update, 17
+	if _, installed, err := eng.publishMediaReceivers("CID", call, registry, &preliminary, 17); err != nil || installed {
+		t.Fatalf("media starts on a roster that has been replaced: %v", err)
+	}
+}

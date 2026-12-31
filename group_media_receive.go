@@ -78,6 +78,7 @@ type preparedGroupRawEpoch struct {
 
 type preparedParticipantReceiveUpdate struct {
 	transactionID               uint32
+	preliminary                 bool
 	byDeviceID                  map[string]*participantAudioReceiver
 	byPID                       map[uint32]*participantAudioReceiver
 	bySSRC                      map[uint32]*participantAudioReceiver
@@ -103,6 +104,7 @@ type participantReceiveRegistry struct {
 	transactionID    uint32
 	rosterGeneration uint64
 	hasGroupUpdate   bool
+	preliminary      bool // the roster is
 	decoderFactory   func() participantAudioDecoder
 	byDeviceID       map[string]*participantAudioReceiver
 	byPID            map[uint32]*participantAudioReceiver
@@ -217,7 +219,7 @@ func (r *participantReceiveRegistry) ApplyGroupUpdateTransaction(
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.hasGroupUpdate && update.TransactionID <= r.transactionID {
+	if r.hasGroupUpdate && !update.supersedes(&groupCallUpdate{TransactionID: r.transactionID, Preliminary: r.preliminary}) {
 		return nil
 	}
 	prepared, err := r.prepareGroupUpdateLocked(update)
@@ -276,6 +278,7 @@ func (r *participantReceiveRegistry) prepareGroupUpdateLocked(
 	// Source of truth: https://github.com/purpshell/meowcaller/blob/65b1dbf33f365db7392e438c3e3bf3651decb6cf/datasheets/group-media-receive.md#L110-L120
 	prepared := &preparedParticipantReceiveUpdate{
 		transactionID: update.TransactionID,
+		preliminary:   update.Preliminary,
 		byDeviceID:    make(map[string]*participantAudioReceiver),
 		byPID:         make(map[uint32]*participantAudioReceiver),
 		bySSRC:        make(map[uint32]*participantAudioReceiver),
@@ -430,6 +433,7 @@ func (r *participantReceiveRegistry) commitGroupUpdateLocked(prepared *preparedP
 	r.byAppDataSSRC = prepared.byAppDataSSRC
 	r.bySRTCPSSRC = prepared.bySRTCPSSRC
 	r.transactionID = prepared.transactionID
+	r.preliminary = prepared.preliminary
 	r.rosterGeneration++
 	r.hasGroupUpdate = true
 	if prepared.epoch != nil {

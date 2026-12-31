@@ -243,6 +243,7 @@ func (e *engine) joinVoiceChat(ctx context.Context, callID string) (*Call, error
 	}
 	update, err := e.askLobby(waiting, chat, false)
 	if err == nil {
+		update.Preliminary = true
 		e.applyGroupUpdateFor(update, m.call)
 	}
 	if err = e.settleLobby(m, err); err != nil {

@@ -732,3 +732,42 @@ func TestJoinedVoiceChatIsAnswered(t *testing.T) {
 	s.wantActions(t, "lobby", "preaccept", "accept")
 	s.finishCall("CID", "test")
 }
+
+// The answer of the lobby may be of the same transaction as the group update after it, and
+// know less: it must not take that one's place.
+func TestVoiceChatUpdateCompletesTheLobby(t *testing.T) {
+	other := types.JID{User: "300003", Server: types.HiddenUserServer, Device: 1}
+	s := newVoiceChatServer(t)
+	s.onOffer(vcOffer(nil))
+	s.answer = func(_ context.Context, id string) (*waBinary.Node, error) {
+		ack := vcLobbyAck(id, vcCreator)
+		ack.Content = []waBinary.Node{vcRoster("4", vcCreator), {
+			Tag: "relay", Attrs: waBinary.Attrs{"uuid": "U", "participant_uuid": "P", "self_pid": "1"},
+			Content: []waBinary.Node{{Tag: "key", Content: []byte("key")}},
+		}}
+		return ack, nil
+	}
+	call, err := s.c.JoinVoiceChat(t.Context(), "CID")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := call.GroupState(); len(state.Participants) != 1 {
+		t.Fatalf("%+v before the update", state)
+	}
+	var told GroupCallState
+	call.OnGroupState(func(state GroupCallState) { told = state })
+	s.onUnknownCallEvent(vcUpdate("4", vcCreator, other))
+	if state, _ := call.GroupState(); state.TransactionID != 4 || len(state.Participants) != 2 || len(told.Participants) != 2 {
+		t.Fatalf("%+v, told %+v", state, told)
+	}
+	m := s.lookup("CID")
+	if len(m.groupUpdate.Participants) != 2 || m.groupUpdate.Relay == nil || string(m.groupUpdate.Relay.Key) != "key" {
+		t.Fatalf("%+v", m.groupUpdate)
+	}
+	// From here on the transaction counts, as ever.
+	s.onUnknownCallEvent(vcUpdate("4", vcCreator))
+	if state, _ := call.GroupState(); len(state.Participants) != 2 {
+		t.Fatalf("%+v after the same transaction again", state)
+	}
+	s.finishCall("CID", "test")
+}

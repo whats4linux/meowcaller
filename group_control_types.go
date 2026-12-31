@@ -22,6 +22,18 @@ type groupCallUpdate struct {
 	RekeyRequested bool
 	Participants   []groupCallParticipant
 	Relay          *groupCallRelay
+	// Preliminary: the roster is from the answer to a request. It may know less than the
+	// group update of the same transaction, which takes its place.
+	Preliminary bool
+}
+
+// supersedes reports whether u replaces the roster of current.
+func (u *groupCallUpdate) supersedes(current *groupCallUpdate) bool {
+	// Source of truth: https://github.com/purpshell/meowcaller/pull/41
+	if u.TransactionID == current.TransactionID {
+		return current.Preliminary && !u.Preliminary
+	}
+	return u.TransactionID > current.TransactionID
 }
 
 type groupCallParticipant struct {

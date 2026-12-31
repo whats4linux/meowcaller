@@ -181,7 +181,7 @@ func (e *engine) applyGroupUpdateFor(update groupCallUpdate, expected *Call) boo
 			Msg("dropping group update for unknown or ended call")
 		return false
 	}
-	if m.groupUpdate != nil && update.TransactionID <= m.groupUpdate.TransactionID {
+	if m.groupUpdate != nil && !update.supersedes(m.groupUpdate) {
 		completed, ok := completeGroupSnapshot(*m.groupUpdate, update)
 		if !ok {
 			e.mu.Unlock()
@@ -211,7 +211,7 @@ func (e *engine) applyGroupUpdateFor(update groupCallUpdate, expected *Call) boo
 	applyLocked := func(commit func()) error {
 		current := e.calls[update.CallID]
 		if current != m || current.call != call || current.groupReceivers != receivers ||
-			(current.groupUpdate != nil && update.TransactionID <= current.groupUpdate.TransactionID) {
+			(current.groupUpdate != nil && !update.supersedes(current.groupUpdate)) {
 			return errors.New("meowcaller: group update target changed")
 		}
 		commit()

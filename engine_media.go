@@ -1731,7 +1731,7 @@ func (e *engine) publishMediaReceivers(callID string, call *Call, candidate *par
 	if current.group != (update != nil) {
 		return nil, false, nil
 	}
-	if update != nil && (current.groupUpdate == nil || current.groupUpdate.TransactionID > update.TransactionID || current.groupEpochTxID > epochTxID) {
+	if update != nil && (current.groupUpdate == nil || current.groupUpdate.supersedes(update) || current.groupEpochTxID > epochTxID) {
 		return nil, false, nil
 	}
 	current.groupReceivers = candidate
