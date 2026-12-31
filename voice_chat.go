@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/purpshell/meowcaller/signaling"
 	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
@@ -85,6 +87,78 @@ func (c *Client) VoiceChatRoster(ctx context.Context, callID string) (GroupCallS
 		return GroupCallState{}, err
 	}
 	return groupCallStateFromUpdate(update), nil
+}
+
+// maxListedMembers is how many people an offer can name besides this client. A larger group
+// is named by a hash of its members, which only a voice chat can do: nobody is asked in it.
+const maxListedMembers = 31
+
+// userLookup asks the server about users.
+type userLookup func(context.Context, []types.JID) (map[types.JID]types.UserInfo, error)
+
+// buildVoiceChatOffer builds the offer for the voice chat of a group of which targets are
+// all the members. This account may be among them or not.
+func (e *engine) buildVoiceChatOffer(ctx context.Context, callID string, self, groupJID types.JID, targets []string, video bool) (waBinary.Node, []types.JID, error) {
+	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/d7a209fb5ec1d67ac2b1a708547f4679f9846924/src/voip/facade/voice_chat.rs#L36-L73
+	if video {
+		return waBinary.Node{}, nil, errors.New("meowcaller: a voice chat has no video")
+	}
+	members, err := voiceChatMemberLIDs(ctx, e.c.wa.Store.LIDs, e.c.wa.GetUserInfo, targets)
+	if err != nil {
+		return waBinary.Node{}, nil, err
+	}
+	hash, err := signaling.VoiceChatMemberHash(append(slices.Clone(members), self))
+	if err != nil {
+		return waBinary.Node{}, nil, err
+	}
+	node, err := signaling.BuildVoiceChatOffer(signaling.VoiceChatOfferParams{
+		CallID: callID, CallCreator: self, GroupJID: groupJID, MemberHash: hash,
+	})
+	return node, members, err
+}
+
+// voiceChatMemberLIDs gives the LIDs of all targets. It fails if one has none: a hash
+// without them would be the hash of another group.
+func voiceChatMemberLIDs(ctx context.Context, lids store.LIDStore, lookup userLookup, targets []string) ([]types.JID, error) {
+	// Source of truth: https://github.com/vinikjkkj/wa-diff/blob/f8e885925a97eab03de64def34a0896e81dba310/files/WAWebVoipVoiceChatUtils.js
+	members := make([]types.JID, len(targets))
+	var numbers []types.JID
+	for i, target := range targets {
+		member, err := parseCallTarget(target)
+		if err != nil {
+			return nil, fmt.Errorf("meowcaller: member %d of the group: %w", i, err)
+		}
+		if members[i] = member.ToNonAD(); member.Server != types.HiddenUserServer {
+			numbers = append(numbers, members[i])
+		}
+	}
+	if len(numbers) == 0 {
+		return members, nil
+	}
+	stored, err := lids.GetManyLIDsForPNs(ctx, numbers)
+	if err != nil {
+		return nil, fmt.Errorf("meowcaller: LIDs of the group: %w", err)
+	}
+	known := make(map[types.JID]types.JID, len(numbers))
+	maps.Copy(known, stored)
+	if unknown := slices.DeleteFunc(numbers, func(pn types.JID) bool { return !known[pn].IsEmpty() }); len(unknown) > 0 {
+		info, err := lookup(ctx, unknown)
+		if err != nil {
+			return nil, fmt.Errorf("meowcaller: LIDs of the group: %w", err)
+		}
+		for pn, user := range info {
+			known[pn] = user.LID
+		}
+	}
+	for i, member := range members {
+		if member.Server == types.HiddenUserServer {
+			continue
+		}
+		if members[i] = known[member].ToNonAD(); members[i].IsEmpty() {
+			return nil, fmt.Errorf("meowcaller: member %d of the group has no LID", i)
+		}
+	}
+	return members, nil
 }
 
 // noteVoiceChat remembers the voice chat that an offer tells of. It does not matter

@@ -7,6 +7,15 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/voice-chat start — `implemented`
+
+- `GroupCallWithOptions` with `VoiceChat` and more than 31 targets offers a hash of the
+  members in place of the list, which the server refuses for larger groups (412). It needs
+  all members of the group, with their LIDs: those without one are looked up together, and
+  the call is not placed if one stays without. `GroupCallByIDWithOptions` starts the voice
+  chat of a group of any size. Smaller groups are offered as before.
+- NOT VALIDATED: no live server has answered such an offer.
+
 ### engine/voice-chat — `implemented`
 
 - `Client.JoinVoiceChat` joins a running voice chat that was only announced, without being

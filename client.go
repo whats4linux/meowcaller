@@ -49,10 +49,11 @@ type GroupCallOptions struct {
 	// Video advertises an H.264 group video call.
 	Video bool
 	// VoiceChat starts the voice chat of GroupJID instead: its members are told and may
-	// join, nobody is rung. It needs GroupJID and excludes Video. The targets are named in
-	// the offer as for a call: 2 to 31 of them, each with a reachable device, so name only
-	// some members of a larger group. The server refuses some chats, those of large groups
-	// for one: the call then ends with the reason "server:<code>".
+	// join, nobody is rung. It needs GroupJID and excludes Video. Up to 31 targets are named
+	// in the offer as for a call, each with a reachable device. With more of them the offer
+	// carries a hash of the members instead: name all members of the group then, by LID if
+	// you can, or the server refuses. A refused voice chat ends with "server:<code>".
+	// NOT VALIDATED: no live server has answered an offer with a hash.
 	VoiceChat bool
 }
 
@@ -137,7 +138,7 @@ func (c *Client) GroupCallByIDWithOptions(
 	if len(targets) < 2 {
 		return nil, errors.New("meowcaller: group call by ID requires at least two remote members")
 	}
-	if len(targets) > 31 {
+	if len(targets) > maxListedMembers && !opts.VoiceChat {
 		return nil, fmt.Errorf(
 			"meowcaller: group call by ID has %d remote members; at most 31 can be called",
 			len(targets),

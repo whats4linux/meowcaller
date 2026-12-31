@@ -25,30 +25,27 @@ func (e *engine) placeGroupCall(
 	if self.IsEmpty() {
 		return nil, errors.New("meowcaller: no own LID on this session")
 	}
-	selected, err := e.resolveGroupTargets(ctx, targets, self)
-	if err != nil {
-		return nil, err
-	}
 	groupJID, err := parseOptionalGroupJID(opts.GroupJID)
 	if err != nil {
 		return nil, err
 	}
-	participants, err := e.discoverGroupParticipants(ctx, append([]types.JID{self.ToNonAD()}, selected...))
-	if err != nil {
-		return nil, err
-	}
 	callID := newCallID()
-	node, err := signaling.BuildInitialGroupOffer(signaling.InitialGroupOfferParams{
-		CallID: callID, CallCreator: self, GroupJID: groupJID,
-		Participants: participants, Video: opts.Video, VoiceChat: opts.VoiceChat,
-	})
+	var node waBinary.Node
+	var selected []types.JID
+	var state *GroupCallState
+	if opts.VoiceChat && len(targets) > maxListedMembers {
+		node, selected, err = e.buildVoiceChatOffer(ctx, callID, self, groupJID, targets, opts.Video)
+	} else {
+		node, selected, err = e.buildListedGroupOffer(ctx, callID, self, groupJID, targets, opts)
+		state = selectedGroupCallState(selected)
+	}
 	if err != nil {
 		return nil, err
 	}
 	node.Attrs["id"] = e.nextCallNodeID()
 	call := &Call{
 		eng: e, id: callID, peer: selected[0], phase: CallPhaseCalling,
-		groupState: selectedGroupCallState(selected),
+		groupState: state,
 	}
 	e.mu.Lock()
 	m := e.entry(callID)
@@ -78,6 +75,30 @@ func (e *engine) placeGroupCall(
 		Bool("voice_chat", opts.VoiceChat).
 		Msg("group offer sent")
 	return call, nil
+}
+
+// buildListedGroupOffer builds the offer that names everybody it is for, with their devices.
+func (e *engine) buildListedGroupOffer(
+	ctx context.Context,
+	callID string,
+	self, groupJID types.JID,
+	targets []string,
+	opts GroupCallOptions,
+) (waBinary.Node, []types.JID, error) {
+	// Source of truth: https://github.com/purpshell/meowcaller/blob/7cb6045001dafd2514f53e85cd8c3e419c13adbe/datasheets/voip-initial-group-call.md#L63-L101
+	selected, err := e.resolveGroupTargets(ctx, targets, self)
+	if err != nil {
+		return waBinary.Node{}, nil, err
+	}
+	participants, err := e.discoverGroupParticipants(ctx, append([]types.JID{self.ToNonAD()}, selected...))
+	if err != nil {
+		return waBinary.Node{}, nil, err
+	}
+	node, err := signaling.BuildInitialGroupOffer(signaling.InitialGroupOfferParams{
+		CallID: callID, CallCreator: self, GroupJID: groupJID,
+		Participants: participants, Video: opts.Video, VoiceChat: opts.VoiceChat,
+	})
+	return node, selected, err
 }
 
 func (e *engine) inviteParticipant(ctx context.Context, callID, target string) error {
@@ -284,7 +305,7 @@ func (e *engine) resolveGroupTargets(
 	if len(selected) < 2 {
 		return nil, errors.New("meowcaller: group call requires at least two distinct remote targets")
 	}
-	if len(selected) > 31 {
+	if len(selected) > maxListedMembers {
 		return nil, errors.New("meowcaller: group call supports at most 31 remote targets")
 	}
 	return selected, nil
