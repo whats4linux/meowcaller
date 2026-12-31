@@ -55,6 +55,8 @@ type engine struct {
 	// staleOffers are call-ids whose <offer> the server replayed from the offline
 	// queue too late to ring (see offerQueuedTooLong).
 	staleOffers map[string]struct{}
+	// voiceChats are the voice chats that were announced, the latest last.
+	voiceChats []voiceChat
 }
 
 // staleOfferQueueTime is how long an offer may have waited in the server's
@@ -198,6 +200,8 @@ type engineCall struct {
 	// carries a relay allocation, so a relay migration is not left for the next
 	// keepalive tick.
 	relayNudge chan struct{}
+	// join is set if this client joined the call through the lobby of a voice chat.
+	join *voiceChatJoin
 }
 
 // newEngine creates the engine for a Client.
@@ -287,6 +291,7 @@ func (e *engine) install() {
 		case *events.CallTransport:
 			e.onRelay(ev.CallID, ev.Data)
 		case *events.CallTerminate:
+			e.onVoiceChatTerminate(ev)
 			e.onTerminate(ev.CallID, ev.Reason)
 		case *events.CallReject:
 			e.onReject(ev)
@@ -662,6 +667,7 @@ func (e *engine) placeCall(ctx context.Context, target string, opts CallOptions)
 // OnIncomingCall listener. Only the <accept> is deferred to Answer.
 func (e *engine) onOffer(ev *events.CallOffer) {
 	// Source of truth: https://github.com/purpshell/meowcaller/blob/33854919e64bdd4b053054ac9764d8fc63027b57/datasheets/voip-group-invite-accept.md#L28-L40
+	e.noteVoiceChat(ev) // whatever becomes of the offer
 	if e.finishRingingCallOnEndedNotice(ev) {
 		e.takeStaleOffer(ev.CallID)
 		return
@@ -677,6 +683,14 @@ func (e *engine) onOffer(ev *events.CallOffer) {
 		e.c.log.Warn().Err(groupErr).Str("call_id", ev.CallID).Msg("parse inbound group offer failed")
 		return
 	}
+	var roster *groupCallUpdate
+	if isGroup {
+		update := groupCallUpdateFromSignaling(*groupSnapshot)
+		roster = &update
+	}
+	if e.offerOfJoinedVoiceChat(ev, roster) {
+		return
+	}
 	if gate := e.c.offerGate; gate != nil {
 		offer := IncomingOffer{
 			CallID: ev.CallID, From: ev.From, Creator: ev.CallCreator,
@@ -688,7 +702,7 @@ func (e *engine) onOffer(ev *events.CallOffer) {
 		}
 	}
 	if isGroup {
-		e.onGroupOffer(ev, groupCallUpdateFromSignaling(*groupSnapshot))
+		e.onGroupOffer(ev, *roster)
 		return
 	}
 
@@ -776,6 +790,11 @@ func (e *engine) onGroupOffer(ev *events.CallOffer, update groupCallUpdate) {
 	call := &Call{eng: e, id: ev.CallID, peer: peer, phase: CallPhaseRinging}
 	isVideo := signaling.OfferHasVideo(ev.Data)
 	e.mu.Lock()
+	if joining, invited := e.inviteVoiceChatJoin(ev); joining != nil {
+		e.mu.Unlock()
+		e.takeVoiceChatOffer(joining, invited, &update) // the join began while the app was asked
+		return
+	}
 	m := e.entry(ev.CallID)
 	m.call = call
 	m.selfLID = e.c.wa.Store.GetLID().String()
@@ -1444,6 +1463,9 @@ func (e *engine) onCallAck(ack *waBinary.Node) {
 		if callID == "" {
 			callID = e.callOfOffer(ack.AttrGetter().OptionalString("id"))
 		}
+		if e.refuseVoiceChatAccept(ack.AttrGetter().OptionalString("id"), errCode) {
+			return
+		}
 		if ackType := ack.AttrGetter().OptionalString("type"); ackType != "" && ackType != "offer" {
 			e.c.log.Warn().Str("call_id", callID).Str("error_code", errCode).Str("ack_type", ackType).
 				Msg("server error ack on a call stanza; keeping the call")
@@ -1725,6 +1747,9 @@ func (e *engine) finishCallFor(callID, reason string, expected *Call) {
 		call = m.call
 	}
 	e.mu.Unlock()
+	if m != nil && m.join != nil {
+		m.join.stopWaiting()
+	}
 	if cancel != nil {
 		cancel()
 	}

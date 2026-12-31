@@ -410,13 +410,17 @@ func ParseGroupUpdate(node *waBinary.Node) (*GroupCallUpdate, error) {
 	return update, nil
 }
 
-// parseGroupInfo reads a roster into update. In the answer to an offer (inAck) the
-// transaction and the limit may be missing: they come with the first group update.
+// parseGroupInfo reads a roster into update. In the answer to a request (inAck) the
+// transaction, the limit and the media may be missing: they come with the first group update.
 func parseGroupInfo(node *waBinary.Node, update *GroupCallUpdate, inAck bool) error {
 	// Source of truth: https://github.com/purpshell/meowcaller/blob/68f039c1d44407788d543f2a510afd550c25591c/datasheets/voip-group-update-ingest.md#L20-L78
 	attrs := node.AttrGetter()
 	update.GroupJID = attrs.OptionalJIDOrEmpty("group-jid")
-	update.Media = attrs.String("media")
+	if inAck {
+		update.Media = attrs.OptionalString("media")
+	} else {
+		update.Media = attrs.String("media")
+	}
 	update.Joinable = attrs.OptionalString("joinable") == "1"
 	update.RekeyRequested = attrs.OptionalString("rekey") == "1"
 	number := requiredUint32Attr

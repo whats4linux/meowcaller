@@ -7,6 +7,34 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/voice-chat start — `implemented`
+
+- `GroupCallWithOptions` with `VoiceChat` and more than 31 targets offers a hash of the
+  members in place of the list, which the server refuses for larger groups (412). It needs
+  all members of the group, with their LIDs: those without one are looked up together, and
+  the call is not placed if one stays without. `GroupCallByIDWithOptions` starts the voice
+  chat of a group of any size. Smaller groups are offered as before.
+- NOT VALIDATED: no live server has answered such an offer.
+
+### engine/voice-chat — `implemented`
+
+- `Client.JoinVoiceChat` joins a running voice chat that was only announced, without being
+  rung by anybody in it: lobby request, then the usual group preaccept and accept. The
+  engine remembers up to 256 announced voice chats for a day, until they end. An
+  invitation that comes meanwhile is the same call. A refusal of the lobby or of the
+  accept, a missing answer and a call without media all end it: the last with the reason
+  `join_timeout`.
+- `Client.VoiceChatRoster` asks who is in one without joining it.
+- NOT VALIDATED: tested against answers built after whatsapp-rust, no live server.
+
+### signaling/voice-chat — `implemented`
+
+- `VoiceChatMemberHash` and `BuildVoiceChatOffer` start the voice chat of a group with a
+  hash of its members in place of the list, which has room for 32. `BuildLobby` and
+  `ParseLobbyAck` ask to be let into a running voice chat, or who is in it.
+  `ParseVoiceChatOffer` recognizes the offers that tell of one.
+- The hash passes its vector. Nothing else is validated: see `datasheets/voice-chat.md`.
+
 ### engine/upstream-sync — `implemented`
 
 - Merged purpshell/meowcaller main at c1b157f. Imports stay on go.mau.fi/whatsmeow.
