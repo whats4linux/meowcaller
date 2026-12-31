@@ -18,6 +18,7 @@ type groupCallUpdate struct {
 	ConnectedLimit uint32
 	Joinable       bool
 	AVUpgradable   bool
+	AVUpgraded     bool
 	RekeyRequested bool
 	Participants   []groupCallParticipant
 	Relay          *groupCallRelay
@@ -115,7 +116,7 @@ func groupCallUpdateFromSignaling(update signaling.GroupCallUpdate) groupCallUpd
 		CallID: update.CallID, CallCreator: update.CallCreator,
 		GroupJID: update.GroupJID, TransactionID: update.TransactionID,
 		Media: update.Media, ConnectedLimit: update.ConnectedLimit,
-		Joinable: update.Joinable, AVUpgradable: update.AVUpgradable,
+		Joinable: update.Joinable, AVUpgradable: update.AVUpgradable, AVUpgraded: update.AVUpgraded,
 		RekeyRequested: update.RekeyRequested,
 		Participants:   make([]groupCallParticipant, len(update.Participants)),
 	}

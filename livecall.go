@@ -301,7 +301,9 @@ func (c *Call) Reject() error { return c.eng.reject(c) }
 func (c *Call) Hangup() error { return c.eng.hangup(c) }
 
 // StartVideo requests an audio-to-video upgrade. Outbound video remains gated until
-// the peer acknowledges the transition with state 4 or state 1.
+// the peer acknowledges the transition with state 4 or state 1. In a group voice call the
+// server is asked to make it a video call for everybody; OnVideoState reports its consent
+// as state 4 too. Nobody may answer: StopVideo takes the request back.
 func (c *Call) StartVideo() error {
 	return c.eng.transitionVideo(c.id, signaling.VideoStateUpgradeRequestV2)
 }

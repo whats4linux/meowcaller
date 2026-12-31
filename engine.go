@@ -124,6 +124,8 @@ type engineCall struct {
 	rekeyPeer         func(string) error
 	group             bool
 	groupUpdate       *groupCallUpdate
+	groupVideo        bool            // somebody turned the group call into a video call
+	videoTxID         uint32          // counts our requests to do so
 	inviteRelay       *groupCallRelay // from the answer to an invitation, for the first roster
 	groupReceivers    *participantReceiveRegistry
 	groupRawEpoch     []byte
@@ -353,13 +355,13 @@ func (e *engine) transitionVideo(callID string, transition int) error {
 	}
 	if m.group && transition == signaling.VideoStateUpgradeRequestV2 {
 		// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/694e8185d12493f7f3d5f09082e647da8b0f91ec/src/voip/facade.rs#L4536-L4553
-		// A group call has no upgrade handshake: no participant answers a state=11,
-		// so the gated sender would never open. The roster sets the media mode, and
-		// turning the camera on is a plain enabled announcement.
-		video := m.groupUpdate != nil && m.groupUpdate.Media == "video"
+		// No participant of a group call answers a state=11, so the gated sender would
+		// never open. In a video call turning the camera on is a plain enabled
+		// announcement; a voice call has to become one first.
+		video := m.groupVideo || m.groupUpdate != nil && m.groupUpdate.Media == "video"
 		e.mu.Unlock()
 		if !video {
-			return errors.New("meowcaller: group call is not a video call")
+			return e.requestGroupVideo(callID)
 		}
 		return e.setVideoEnabled(callID, true)
 	}

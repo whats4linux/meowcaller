@@ -28,6 +28,9 @@ func (e *engine) onUnknownCallEvent(node *waBinary.Node) {
 			return
 		}
 		update := groupCallUpdateFromSignaling(*parsed)
+		if update.AVUpgraded { // also in an update whose roster we already have
+			e.applyGroupVideoUpgrade(update.CallID)
+		}
 		e.applyGroupUpdate(update)
 		if update.RekeyRequested {
 			e.answerGroupRekey(context.Background(), update.CallID, update.TransactionID)

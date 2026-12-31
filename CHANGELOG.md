@@ -7,6 +7,16 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/group-video — `implemented`
+
+- `StartVideo` works in a group voice call. It asks the server to make it a video call for
+  everybody, with a state 3 to the call itself, and our video waits until a group update
+  names whoever upgraded the call. `OnVideoState` reports the consent as state 4, like that
+  of a 1:1 peer. Nobody may answer: `StopVideo` takes the request back.
+- When somebody else upgrades the call, our camera stays off and `StartVideo` turns it on.
+- Not validated: the signalling is zapo's, and whatsapp-rust does not have it. It has not
+  been tried in a real call.
+
 ### engine/group-mute — `implemented`
 
 - A group call hears whether our microphone is muted once the call is active, and again

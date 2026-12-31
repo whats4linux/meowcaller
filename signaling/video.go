@@ -35,12 +35,12 @@ const (
 const (
 	VideoStateDisabled         = 0
 	VideoStateEnabled          = 1
-	VideoStateUpgradeRequest   = 3
+	VideoStateUpgradeRequest   = 3 // asks the server to make a group call a video call
 	VideoStateUpgradeAccept    = 4
 	VideoStateUpgradeReject    = 5
 	VideoStateStopped          = 6
 	VideoStateUpgradeCancel    = 8
-	VideoStateUpgradeRequestV2 = 11
+	VideoStateUpgradeRequestV2 = 11 // asks the peer of a 1:1 call
 
 	// Backward-compatible names used by existing bridge integrations.
 	VideoStateActive  = VideoStateEnabled
@@ -55,6 +55,7 @@ type VideoStateParams struct {
 	State             int
 	Dec               string
 	DeviceOrientation *int
+	TransactionID     uint32 // left out if 0
 }
 
 func BuildVideoStateWithParams(params VideoStateParams) waBinary.Node {
@@ -66,8 +67,12 @@ func BuildVideoStateWithParams(params VideoStateParams) waBinary.Node {
 	if params.Dec != "" {
 		attrs["dec"] = params.Dec
 	}
-	if params.State == VideoStateUpgradeRequestV2 {
+	if params.State == VideoStateUpgradeRequestV2 || params.State == VideoStateUpgradeRequest {
+		// Source of truth: https://github.com/vinikjkkj/zapo/blob/f2eb31a59f47ae4dd4c88a98f8442d5a7bc8c328/packages/voip/src/signaling/video-state.ts#L99-L130
 		attrs["voip_settings"] = "video"
+	}
+	if params.TransactionID != 0 {
+		attrs["transaction-id"] = strconv.FormatUint(uint64(params.TransactionID), 10)
 	}
 	if params.DeviceOrientation != nil {
 		attrs["device_orientation"] = strconv.Itoa(*params.DeviceOrientation)

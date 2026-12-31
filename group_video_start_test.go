@@ -2,6 +2,7 @@ package meowcaller
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/purpshell/meowcaller/signaling"
@@ -48,12 +49,131 @@ func TestGroupStartVideoAnnouncesEnabledWithoutUpgradeHandshake(t *testing.T) {
 	}
 }
 
-func TestAudioGroupStartVideoIsRefused(t *testing.T) {
-	_, call, sent := testEngineWithGroupCall("audio")
-	if err := call.StartVideo(); err == nil {
-		t.Fatal("StartVideo in an audio group succeeded")
+// videoStatesOf returns the video states among sent, checking where they go.
+func videoStatesOf(t *testing.T, sent []waBinary.Node) (states []waBinary.Node) {
+	t.Helper()
+	for _, node := range sent {
+		if action := node.GetChildren()[0]; action.Tag == "video" {
+			if to := node.AttrGetter().JID("to"); to != types.NewJID("CID", "call") {
+				t.Fatalf("video state to %s, want the group call", to)
+			}
+			states = append(states, action)
+		}
 	}
-	if len(*sent) != 0 {
-		t.Fatalf("audio group StartVideo sent %d stanzas", len(*sent))
+	return states
+}
+
+func upgradeNode(transaction string, upgrade waBinary.Attrs) *waBinary.Node {
+	return &waBinary.Node{
+		Tag: "call", Attrs: waBinary.Attrs{"from": types.NewJID("CID", "call"), "id": "UPDATE", "t": "1766847151"},
+		Content: []waBinary.Node{{
+			Tag: "group_update", Attrs: waBinary.Attrs{"call-id": "CID", "call-creator": creatorJID()},
+			Content: []waBinary.Node{
+				{Tag: "group_info", Attrs: waBinary.Attrs{"transaction-id": transaction, "connected-limit": "32", "media": "audio"}, Content: []waBinary.Node{
+					{Tag: "user", Attrs: waBinary.Attrs{"jid": lid("222222222222222"), "state": "connected"}},
+				}},
+				{Tag: "av_upgrade", Attrs: upgrade},
+			},
+		}},
+	}
+}
+
+func TestStartVideoTurnsAVoiceGroupIntoAVideoCall(t *testing.T) {
+	for _, transaction := range []string{"5", "3"} { // a new roster and one we have
+		eng, call, sent := testEngineWithGroupCall("audio")
+		m := eng.calls["CID"]
+		m.groupUpdate.TransactionID = 3
+		if err := call.StartVideo(); err != nil {
+			t.Fatalf("StartVideo: %v", err)
+		}
+		states := videoStatesOf(t, *sent)
+		if len(states) != 1 {
+			t.Fatalf("sent %d video states, want the request", len(states))
+		}
+		attrs := states[0].AttrGetter()
+		if attrs.Int("state") != signaling.VideoStateUpgradeRequest || attrs.String("voip_settings") != "video" ||
+			attrs.String("dec") != "H264" || attrs.String("transaction-id") != "1" || attrs.String("device_orientation") != "0" {
+			t.Fatalf("sent %v, want a group upgrade request", states[0].Attrs)
+		}
+		if active, gated := senderVideoState(m.videoTx); !active || !gated {
+			t.Fatalf("sender active %v, gated %v; video has to wait for the server", active, gated)
+		}
+
+		// That the call could be upgraded is no upgrade.
+		eng.onUnknownCallEvent(upgradeNode("4", waBinary.Attrs{"av-upgradable": "1"}))
+		if _, gated := senderVideoState(m.videoTx); !gated {
+			t.Fatal("video goes out though nobody upgraded the call")
+		}
+		*sent = nil
+		m.groupUpdate.TransactionID = 3
+		var accepted []bool
+		call.OnVideoState(func(state VideoState) {
+			if state.Raw == signaling.VideoStateUpgradeAccept {
+				_, gated := senderVideoState(m.videoTx)
+				accepted = append(accepted, !gated)
+			}
+		})
+		eng.onUnknownCallEvent(upgradeNode(transaction, waBinary.Attrs{"av-upgrader": lid("111")}))
+		if active, gated := senderVideoState(m.videoTx); !active || gated || !call.IsSendingVideo() {
+			t.Fatalf("sender active %v, gated %v after the upgrade", active, gated)
+		}
+		if len(accepted) != 1 || !accepted[0] {
+			t.Fatalf("OnVideoState heard of %v, want one accepted upgrade with our video on", accepted)
+		}
+		states = videoStatesOf(t, *sent)
+		if len(states) != 1 || states[0].AttrGetter().Int("state") != signaling.VideoStateEnabled {
+			t.Fatalf("sent %v, want our camera announced", states)
+		}
+
+		// The call stays a video call, whatever later rosters call it.
+		*sent = nil
+		eng.onUnknownCallEvent(upgradeNode("9", waBinary.Attrs{"av-upgradable": "1"}))
+		if err := call.SetVideoEnabled(false); err != nil {
+			t.Fatal(err)
+		}
+		if err := call.StartVideo(); err != nil {
+			t.Fatal(err)
+		}
+		states = videoStatesOf(t, *sent)
+		if last := states[len(states)-1].AttrGetter().Int("state"); last != signaling.VideoStateEnabled {
+			t.Fatalf("sent state %d in a video call, want our camera announced", last)
+		}
+	}
+}
+
+func TestUpgradeBySomebodyElseLeavesOurCameraOff(t *testing.T) {
+	for name, prepare := range map[string]func(*Call) error{
+		"never asked":   func(*Call) error { return nil },
+		"asked no more": func(call *Call) error { _ = call.StartVideo(); return call.StopVideo() },
+	} {
+		eng, call, sent := testEngineWithGroupCall("audio")
+		if err := prepare(call); err != nil {
+			t.Fatal(err)
+		}
+		*sent = nil
+		call.OnVideoState(func(state VideoState) { t.Errorf("%s: told of %+v", name, state) })
+		eng.onUnknownCallEvent(upgradeNode("5", waBinary.Attrs{"av-upgrader": lid("222222222222222")}))
+		if call.IsSendingVideo() || len(videoStatesOf(t, *sent)) != 0 {
+			t.Fatalf("%s: our camera is on", name)
+		}
+	}
+}
+
+func TestFailedGroupUpgradeRequestMayBeTriedAgain(t *testing.T) {
+	eng, call, sent := testEngineWithGroupCall("audio")
+	send := eng.sendCallNode
+	eng.sendCallNode = func(context.Context, waBinary.Node) error { return errors.New("offline") }
+	if err := call.StartVideo(); err == nil {
+		t.Fatal("StartVideo reported success")
+	}
+	if m := eng.calls["CID"]; m.localVideo || m.videoGate {
+		t.Fatal("the camera still waits for an answer")
+	}
+	eng.sendCallNode = send
+	if err := call.StartVideo(); err != nil {
+		t.Fatal(err)
+	}
+	if states := videoStatesOf(t, *sent); len(states) != 1 {
+		t.Fatalf("sent %d requests", len(states))
 	}
 }

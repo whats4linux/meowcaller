@@ -64,6 +64,7 @@ type GroupCallUpdate struct {
 	ConnectedLimit uint32
 	Joinable       bool
 	AVUpgradable   bool
+	AVUpgraded     bool // somebody turned the voice call into a video call
 	RekeyRequested bool
 	Participants   []GroupCallParticipant
 	Relay          *GroupCallRelay
@@ -369,6 +370,9 @@ func ParseGroupUpdate(node *waBinary.Node) (*GroupCallUpdate, error) {
 	}
 	if avUpgrade, ok := node.GetOptionalChildByTag("av_upgrade"); ok {
 		update.AVUpgradable = avUpgrade.AttrGetter().OptionalString("av-upgradable") == "1"
+		// Source of truth: https://github.com/vinikjkkj/zapo/blob/f2eb31a59f47ae4dd4c88a98f8442d5a7bc8c328/packages/voip/src/call/WaCallMediaSession.ts#L1010-L1012
+		upgrader, named := avUpgrade.Attrs["av-upgrader"]
+		update.AVUpgraded = named && upgrader != "" && upgrader != types.EmptyJID
 	}
 	if relay, ok := node.GetOptionalChildByTag("relay"); ok {
 		parsed, err := parseGroupRelay(&relay)
