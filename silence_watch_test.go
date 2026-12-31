@@ -169,10 +169,11 @@ func TestCallThatBecomesAGroupIsLeftAlone(t *testing.T) {
 	waitFor(t, "the watch to stop", returned, struct{}{})
 }
 
-// waitForMedia returns once r has got some of the call's packets.
+// waitForMedia returns once r has got some of the call's packets. It must not ask for many:
+// a call whose peer is gone from the start ends after silenceTicks.
 func waitForMedia(t *testing.T, r *quietRelay) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); r.got.Load() < 5; time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Second); r.got.Load() < 2; time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the media never connected")
 		}

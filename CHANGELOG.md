@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/dead-call — `implemented`
+
+- `TestDeadCallEnds` no longer fails on a busy machine. It waited for five packets, 300 ms of
+  audio, of a call that ends itself after 350 ms.
+
 ### engine/call — `implemented`
 
 - `Hangup`, `Reject` and `Answer` of a call that is over leave a newer call with the same ID
