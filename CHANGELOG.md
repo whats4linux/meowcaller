@@ -7,6 +7,12 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/waiting-room — `implemented`
+
+- `WaitingRoomState.InWaitingRoom` ends with the admission, and `OnWaitingRoomState` says so.
+  It stayed true once the room had sent an update, whose transaction the admission repeated.
+  An update that is stored just after the admission does not bring it back.
+
 ### engine/call-link — `implemented`
 
 - `JoinCallLink` returns `ErrCallLinkJoinEnded` if the call ends while it is being joined. The

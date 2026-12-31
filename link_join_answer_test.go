@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"testing"
 
 	"github.com/rs/zerolog"
@@ -131,5 +132,48 @@ func TestLinkJoinOfACallThatEnds(t *testing.T) {
 		if _, err := eng.joinPublicCallLink(t.Context(), "TOKEN", CallLinkOptions{}); !errors.Is(err, ErrCallLinkJoinEnded) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// The room's own updates have transactions, the group update that admits us counts others.
+func TestAdmissionEndsTheWaitingRoom(t *testing.T) {
+	room := func(transaction string) waBinary.Node {
+		return waBinary.Node{Tag: "waiting_room", Attrs: waBinary.Attrs{
+			"call-id": "CID", "call-creator": creatorJID(), "link-token": "TOKEN", "media": "audio", "enabled": "1", "transaction-id": transaction,
+		}}
+	}
+	eng := linkEngine(t, func(*engine) {}, room("1"))
+	call, err := eng.joinPublicCallLink(t.Context(), "TOKEN", CallLinkOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.finishCall("CID", "test")
+	var told []bool
+	call.OnWaitingRoomState(func(state WaitingRoomState) { told = append(told, state.InWaitingRoom) })
+	update := func(transaction string) {
+		eng.onUnknownCallEvent(&waBinary.Node{
+			Tag: "call", Attrs: waBinary.Attrs{"from": types.NewJID("CID", "call"), "id": "ROOM"},
+			Content: []waBinary.Node{{
+				Tag: "waiting_room_update", Attrs: waBinary.Attrs{"call-id": "CID", "call-creator": creatorJID()},
+				Content: []waBinary.Node{room(transaction)},
+			}},
+		})
+	}
+	update("4")
+	if state, _ := call.WaitingRoomState(); !state.InWaitingRoom || state.TransactionID != 4 {
+		t.Fatalf("%+v while we wait", state)
+	}
+	eng.onUnknownCallEvent(upgradeNode("5", waBinary.Attrs{}))
+	if state, _ := call.WaitingRoomState(); state.InWaitingRoom || call.State() != CallPhaseConnecting {
+		t.Fatalf("%+v in phase %v once admitted", state, call.State())
+	}
+	update("6")
+	// An update that was read before we were admitted and is stored after.
+	call.setWaitingRoomState(WaitingRoomState{InWaitingRoom: true, TransactionID: 7})
+	if state, _ := call.WaitingRoomState(); state.InWaitingRoom || state.TransactionID != 7 {
+		t.Fatalf("%+v: back in the waiting room", state)
+	}
+	if !slices.Equal(told, []bool{true, true, false, false, false}) {
+		t.Fatalf("told %v", told)
 	}
 }

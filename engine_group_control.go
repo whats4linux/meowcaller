@@ -92,10 +92,6 @@ func (e *engine) applyWaitingRoomUpdate(room signaling.WaitingRoom) {
 	}
 	e.mu.Lock()
 	m := e.calls[room.CallID]
-	if m != nil && m.call != nil {
-		current, ok := m.call.WaitingRoomState()
-		state.InWaitingRoom = ok && current.InWaitingRoom
-	}
 	var call *Call
 	if m != nil {
 		call = m.call
@@ -266,10 +262,7 @@ func (e *engine) applyGroupUpdateFor(update groupCallUpdate, expected *Call) boo
 	if call != nil {
 		if call.State() == CallPhaseWaitingRoom {
 			call.setPhase(CallPhaseConnecting)
-			if state, ok := call.WaitingRoomState(); ok {
-				state.InWaitingRoom = false
-				call.setWaitingRoomState(state)
-			}
+			call.setWaitingRoomAdmission()
 		}
 		call.setGroupState(groupCallStateFromUpdate(stored))
 		if joined {

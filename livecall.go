@@ -479,6 +479,10 @@ func (c *Call) setWaitingRoomState(state WaitingRoomState) {
 		c.mu.Unlock()
 		return
 	}
+	if c.waitingRoomState != nil {
+		// Only the join and setWaitingRoomAdmission say whether we wait ourselves.
+		stored.InWaitingRoom = c.waitingRoomState.InWaitingRoom
+	}
 	c.waitingRoomState = &stored
 	c.waitingRoomGeneration++
 	callbackGeneration := c.waitingCallbackGeneration
