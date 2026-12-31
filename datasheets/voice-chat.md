@@ -65,6 +65,10 @@ terminate (`src/voip/direct/announcements.rs` L257-L283).
 - **Is a relay in the answer ours?** The request comes before we are in the call. A relay
   that cannot be read is taken as none; a later group update brings one.
 - **Which refusals are there?** Unknown. The code is passed on as it came.
+- **Is a refused accept final?** After a lobby request it is taken so and the call ends. An
+  error on the accept of a call that rang is ignored, as before.
+- **When do the relay and the key come?** Unknown. A joined voice chat with people in it that
+  has neither after half a minute is left again.
 
 ## Go envelope (signatures only)
 
@@ -76,4 +80,9 @@ func BuildVoiceChatOffer(params VoiceChatOfferParams) (waBinary.Node, error)
 func BuildLobby(callID string, callCreator types.JID, requestID string, rosterOnly bool) (waBinary.Node, error)
 func ParseLobbyAck(node *waBinary.Node, requestID, callID string, callCreator types.JID) (*GroupCallUpdate, error)
 func ParseVoiceChatOffer(offer *waBinary.Node) (VoiceChatAnnouncement, bool)
+
+package meowcaller
+
+func (c *Client) JoinVoiceChat(ctx context.Context, callID string) (*Call, error)
+func (c *Client) VoiceChatRoster(ctx context.Context, callID string) (GroupCallState, error)
 ```

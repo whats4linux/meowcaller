@@ -7,6 +7,17 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/voice-chat — `implemented`
+
+- `Client.JoinVoiceChat` joins a running voice chat that was only announced, without being
+  rung by anybody in it: lobby request, then the usual group preaccept and accept. The
+  engine remembers up to 256 announced voice chats for a day, until they end. An
+  invitation that comes meanwhile is the same call. A refusal of the lobby or of the
+  accept, a missing answer and a call without media all end it: the last with the reason
+  `join_timeout`.
+- `Client.VoiceChatRoster` asks who is in one without joining it.
+- NOT VALIDATED: tested against answers built after whatsapp-rust, no live server.
+
 ### signaling/voice-chat — `implemented`
 
 - `VoiceChatMemberHash` and `BuildVoiceChatOffer` start the voice chat of a group with a
