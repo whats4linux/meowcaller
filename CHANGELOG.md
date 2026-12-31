@@ -7,6 +7,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### docs/group-calls — `implemented`
+
+- The feature page names `OnParticipantMute`, `OnHold` and what `StartVideo` does in a group
+  voice call.
+
 ### engine/group-video — `implemented`
 
 - A pending request for video is also granted by the roster of a video call that names

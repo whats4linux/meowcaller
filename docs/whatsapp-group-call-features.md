@@ -53,7 +53,14 @@ call.OnReaction(func(r meowcaller.CallReaction) {})
 call.OnHandRaise(func(s meowcaller.HandRaiseState) {})
 call.OnScreenShare(func(s meowcaller.ScreenShareState) {})
 call.OnParticipantVideoFrame(func(f meowcaller.ParticipantVideoFrame) {})
+call.OnParticipantMute(func(participant types.JID, muted bool) {})
+call.OnHold(func(participant types.JID, held bool) {})
 ```
+
+`StartVideo` in a group voice call asks the server to make it a video call for everybody.
+Our video waits for the server's consent, which `OnVideoState` reports as state 4;
+`StopVideo` takes the request back. This, holds and the mute state of group calls are not
+validated in a real call yet.
 
 Screen sharing is a signaling/source-role change, not an independent media
 sender. In the captured non-dual-stream mode, camera → display → camera uses the
